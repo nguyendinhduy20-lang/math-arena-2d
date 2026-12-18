@@ -1,0 +1,10 @@
+{
+  "name": "Đấu Trường Toán Chiến 2D — Math Arena",
+  "short_name": "Toán Chiến 2D",
+  "description": "Game đối kháng 2D thời gian thực kết hợp giải toán trắc nghiệm 4 đáp án — 100% Offline 60 FPS.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#120d09",
+  "theme_color": "#c9963b"
+}

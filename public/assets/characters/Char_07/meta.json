@@ -1,0 +1,12 @@
+{
+  "folder": "Char_07",
+  "sprite": "sprite.png",
+  "portrait": "portrait.png",
+  "width": 419,
+  "height": 768,
+  "pivot": {
+    "x": 0.5,
+    "y": 0.96
+  },
+  "source_type": "uploaded_sheet"
+}

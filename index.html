@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#140f0a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="Game đối kháng 2D thời gian thực kết hợp giải toán trắc nghiệm 4 đáp án — 20+ tướng đa vũ trụ, 3 sân đấu Parallax, 100% Offline 60 FPS."
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2319130e' stroke='%23dfb457' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23fae39d' font-family='serif' font-weight='bold'%3E%E2%9A%94%3C/text%3E%3C/svg%3E"
+    />
+    <title>Đấu Trường Toán Chiến 2D — Real-Time Math Fighter</title>
+  </head>
+  <body>
+    <style>
+      #boot-splash {
+        position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 14px; background: radial-gradient(circle at center, #2a1d12 0%, #0a0705 100%); color: #fae39d;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: center; z-index: 9000; padding: 20px;
+      }
+      #boot-splash h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(22px, 5vw, 44px); letter-spacing: 1px; }
+      #boot-splash .bs-bar { width: min(70vw, 420px); height: 10px; border: 1px solid #b8862f; border-radius: 6px; overflow: hidden; background: #1a120b; }
+      #boot-splash .bs-fill { height: 100%; width: 30%; background: linear-gradient(90deg, #8a5a1c, #fae39d, #8a5a1c); animation: bsMove 1.2s linear infinite; }
+      @keyframes bsMove { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+      #boot-splash .bs-status { font-size: 14px; color: #e8d8b8; max-width: 640px; line-height: 1.45; }
+      #boot-diag {
+        display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 720px);
+        max-height: 86vh; overflow: auto; z-index: 10000; background: #1b120b; border: 2px solid #d9a441; border-radius: 12px;
+        color: #f5e7c8; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 16px 18px; box-shadow: 0 0 40px #000;
+      }
+      #boot-diag b { color: #ffcf6b; font-family: system-ui, sans-serif; font-size: 15px; }
+      #boot-diag pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0; color: #ffb4a8; }
+      #boot-diag button { margin-top: 8px; padding: 8px 16px; border-radius: 8px; border: 1px solid #d9a441; background: #3a2612; color: #fae39d; font-weight: 700; cursor: pointer; }
+    </style>
+    <div id="app" role="application" aria-label="Đấu Trường Toán Chiến 2D">
+      <div id="boot-splash">
+        <h1>⚔ ĐẤU TRƯỜNG TOÁN CHIẾN 2D</h1>
+        <div class="bs-bar"><div class="bs-fill"></div></div>
+        <div class="bs-status" id="boot-status">Đang tải dữ liệu trò chơi (≈3 MB hình ảnh tướng & sân đấu)…</div>
+      </div>
+    </div>
+    <div id="boot-diag" role="alert"></div>
+    <script>
+      (function () {
+        var t0 = Date.now();
+        var errors = [];
+        function diag(title, extra) {
+          var box = document.getElementById('boot-diag');
+          if (!box) return;
+          var res = [];
+          try {
+            (performance.getEntriesByType('resource') || []).forEach(function (r) {
+              if (/\.(js|css)(\?|$)/.test(r.name)) {
+                res.push(r.name.split('/').pop() + ' — ' + Math.round(r.duration) + 'ms, ' + Math.round((r.transferSize || 0) / 1024) + ' KB');
+              }
+            });
+          } catch (e) {}
+          box.innerHTML = '<b>' + title + '</b><pre></pre><button type="button" onclick="location.reload()">↻ TẢI LẠI</button>';
+          box.querySelector('pre').textContent =
+            (extra ? extra + '\n\n' : '') +
+            (errors.length ? 'Lỗi:\n' + errors.join('\n') + '\n\n' : '') +
+            'Thời gian: ' + Math.round((Date.now() - t0) / 1000) + 's\nKích thước khung: ' + window.innerWidth + '×' + window.innerHeight +
+            '\nURL: ' + location.href + '\nTài nguyên: ' + (res.length ? '\n  ' + res.join('\n  ') : '(chưa có)') + '\nTrình duyệt: ' + navigator.userAgent;
+          box.style.display = 'block';
+        }
+        window.__bootDiag = diag;
+        window.addEventListener('error', function (ev) {
+          var tgt = ev.target;
+          if (tgt && tgt !== window && (tgt.tagName === 'SCRIPT' || tgt.tagName === 'LINK')) {
+            errors.push('Không tải được ' + (tgt.src || tgt.href));
+          } else {
+            errors.push((ev.message || 'Error') + (ev.filename ? ' @ ' + ev.filename.split('/').pop() + ':' + ev.lineno : ''));
+          }
+          if (!window.__MATH_ARENA_BOOTED__) diag('⚠ Trò chơi gặp lỗi khi khởi động');
+        }, true);
+        window.addEventListener('unhandledrejection', function (ev) {
+          errors.push('Promise: ' + (ev.reason && (ev.reason.message || ev.reason)));
+          if (!window.__MATH_ARENA_BOOTED__) diag('⚠ Trò chơi gặp lỗi khi khởi động');
+        });
+        var st = document.getElementById('boot-status');
+        setTimeout(function () {
+          if (!window.__MATH_ARENA_BOOTED__ && st) st.textContent = 'Vẫn đang tải các gói đồ họa (mạng hơi chậm), vui lòng chờ thêm vài giây…';
+        }, 4000);
+        setTimeout(function () {
+          if (!window.__MATH_ARENA_BOOTED__) diag('⏳ Trò chơi chưa khởi động sau 15 giây', 'Một gói JavaScript có thể chưa tải xong hoặc bị chặn bởi proxy.');
+        }, 15000);
+      })();
+    </script>
+
+    <!-- Automatic Portrait-to-Landscape Lock Overlay for Mobile Phones -->
+    <div id="portrait-guard" class="portrait-guard" aria-live="polite">
+      <div class="portrait-card">
+        <div class="rotate-icon" aria-hidden="true">📱↻</div>
+        <h2>VUI LÒNG XOAY NGANG MÀN HÌNH (16:9)</h2>
+        <p>Đấu Trường Toán Chiến 2D được thiết kế tối ưu khóa cứng màn hình ngang Landscape.</p>
+        <button id="btn-force-landscape" class="btn-gold">🔒 KHÓA NGANG &amp; TOÀN MÀN HÌNH</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

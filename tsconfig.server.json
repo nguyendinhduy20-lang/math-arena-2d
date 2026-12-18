@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "dist-server",
+    "rootDir": ".",
+    "types": ["node"]
+  },
+  "include": ["server/**/*.ts", "src/net/**/*.ts", "src/engine/**/*.ts", "src/math/**/*.ts", "src/data/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "server/**/*.test.ts"]
+}
