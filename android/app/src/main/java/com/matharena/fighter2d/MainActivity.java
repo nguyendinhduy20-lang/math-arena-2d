@@ -1,14 +1,19 @@
 package com.matharena.fighter2d;
 
+import android.annotation.SuppressLint;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -20,6 +25,16 @@ public class MainActivity extends BridgeActivity {
             getWindow().setAttributes(lp);
         }
         enableImmersiveFullscreen();
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            WebSettings settings = webView.getSettings();
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(true);
+            settings.setTextZoom(100);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            webView.addJavascriptInterface(new NativeBridge(), "MathArenaNative");
+        }
     }
 
     @Override
@@ -39,6 +54,18 @@ public class MainActivity extends BridgeActivity {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             );
             controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    private class NativeBridge {
+        @JavascriptInterface
+        public void enterFullscreen() {
+            runOnUiThread(() -> enableImmersiveFullscreen());
+        }
+
+        @JavascriptInterface
+        public boolean isNativeAndroid() {
+            return true;
         }
     }
 }

@@ -43,6 +43,58 @@ export interface OnlineClientCallbacks {
 
 export type TransportMode = 'NONE' | 'WS' | 'SSE' | 'POLL';
 
+const ONLINE_SERVER_STORAGE_KEY = 'math_arena_online_server_url_v1';
+
+/**
+ * Normalizes a user-entered or env-configured multiplayer server URL into a canonical
+ * HTTP(S) base directory URL ending in `/`.
+ * Supports:
+ * - Full HTTPS/HTTP URLs (`https://arena.example.com`, `http://192.168.1.5:5173`)
+ * - WS/WSS URLs (`wss://arena.example.com/ws`)
+ * - Bare host/IP (`192.168.1.5:5173` -> `http://192.168.1.5:5173/`, `arena.run.app` -> `https://arena.run.app/`)
+ */
+export function normalizeServerUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^wss:\/\//i.test(trimmed)) {
+    trimmed = `https://${trimmed.slice(6)}`;
+  } else if (/^ws:\/\//i.test(trimmed)) {
+    trimmed = `http://${trimmed.slice(5)}`;
+  } else if (!/^https?:\/\//i.test(trimmed)) {
+    const isLocalOrIp = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\d{1,3}(\.\d{1,3}){3}(:|\/|$))/i.test(
+      trimmed
+    );
+    trimmed = `${isLocalOrIp ? 'http://' : 'https://'}${trimmed}`;
+  }
+
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    let p = u.pathname.replace(/\/(ws|api\/.*)$/i, '/');
+    if (!p.endsWith('/')) p += '/';
+    return `${u.origin}${p}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isNativeOfflineApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    MathArenaNative?: { isNativeAndroid?: () => boolean };
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  try {
+    if (w.MathArenaNative?.isNativeAndroid?.()) return true;
+    if (w.Capacitor?.isNativePlatform?.()) return true;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 /**
  * Safely derives the server's HTTP(S) base directory URL from a list of candidate URLs
  * (import.meta.url, document.baseURI, window.location.href, script tags, etc.).
@@ -124,6 +176,7 @@ export class OnlineClient {
   private pingTimer: number | null = null;
   private connectPromise: Promise<void> | null = null;
   private callbacks: OnlineClientCallbacks;
+  private customServerUrl: string | null = null;
 
   public status: 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' = 'DISCONNECTED';
   public transportMode: TransportMode = 'NONE';
@@ -132,6 +185,12 @@ export class OnlineClient {
   constructor(callbacks: OnlineClientCallbacks = {}) {
     this.callbacks = callbacks;
     if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(ONLINE_SERVER_STORAGE_KEY);
+        this.customServerUrl = normalizeServerUrl(saved);
+      } catch {
+        this.customServerUrl = null;
+      }
       window.addEventListener('pagehide', () => {
         if (this.httpCid) {
           try {
@@ -146,7 +205,54 @@ export class OnlineClient {
     }
   }
 
+  private getEnvDefaultServerUrl(): string | null {
+    try {
+      const envVal = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+        ?.VITE_ONLINE_SERVER_URL;
+      return normalizeServerUrl(envVal);
+    } catch {
+      return null;
+    }
+  }
+
+  public getConfiguredServerUrl(): string {
+    return this.customServerUrl || this.getEnvDefaultServerUrl() || '';
+  }
+
+  public setCustomServerUrl(raw: string): string | null {
+    const cleaned = raw.trim();
+    if (!cleaned) {
+      this.customServerUrl = null;
+      try {
+        localStorage.removeItem(ONLINE_SERVER_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return null;
+    }
+    const normalized = normalizeServerUrl(cleaned);
+    if (!normalized) {
+      throw new Error('Địa chỉ máy chủ không hợp lệ (VD: https://ten-server.run.app hoặc 192.168.1.5:5173).');
+    }
+    this.customServerUrl = normalized;
+    try {
+      localStorage.setItem(ONLINE_SERVER_STORAGE_KEY, normalized);
+    } catch {
+      // ignore
+    }
+    return normalized;
+  }
+
   private getBaseHttpUrl(): string | null {
+    // 1. Explicit user-configured server URL (for Android APK / LAN / custom cloud server)
+    if (this.customServerUrl) return this.customServerUrl;
+    // 2. Build-time public server URL (VITE_ONLINE_SERVER_URL)
+    const envUrl = this.getEnvDefaultServerUrl();
+    if (envUrl) return envUrl;
+    // 3. Inside Capacitor Android/iOS APK, localhost is the offline WebView bundle (no Node server on phone)
+    if (isNativeOfflineApp()) return null;
+
+    // 4. Web browser / Preview pane auto-detection
     const candidates: Array<string | null | undefined> = [];
     try {
       candidates.push(import.meta.url);
@@ -175,6 +281,16 @@ export class OnlineClient {
     return extractBaseHttpUrl(candidates);
   }
 
+  private getFetchCredentialsMode(): RequestCredentials {
+    const base = this.getBaseHttpUrl();
+    if (!base || typeof window === 'undefined' || !window.location) return 'same-origin';
+    try {
+      return new URL(base).origin === window.location.origin ? 'same-origin' : 'omit';
+    } catch {
+      return 'omit';
+    }
+  }
+
   private resolveApiUrl(relPath: string): string {
     return buildApiUrl(relPath, this.getBaseHttpUrl());
   }
@@ -201,6 +317,15 @@ export class OnlineClient {
   private async establishConnection(customUrl?: string): Promise<void> {
     this.disconnect(false);
     this.setStatus('CONNECTING');
+
+    const baseHttpUrl = this.getBaseHttpUrl();
+    if (!customUrl && !baseHttpUrl && isNativeOfflineApp()) {
+      this.transportMode = 'NONE';
+      this.setStatus('DISCONNECTED');
+      throw new Error(
+        'App APK đang chạy Offline trên điện thoại. Hãy nhập URL máy chủ Online (VD: https://... hoặc IP Wi-Fi LAN 192.168.1.x:5173) ở ô Máy chủ bên dưới rồi bấm "Kết nối".'
+      );
+    }
 
     try {
       const wsUrl = customUrl?.trim() || this.getDefaultWsUrl();
@@ -231,7 +356,11 @@ export class OnlineClient {
 
     this.transportMode = 'NONE';
     this.setStatus('DISCONNECTED');
-    throw new Error('Không thể kết nối máy chủ Online (vui lòng bấm "Kết nối lại" hoặc mở lại Preview).');
+    throw new Error(
+      baseHttpUrl
+        ? `Không thể kết nối máy chủ Online (${baseHttpUrl}). Hãy kiểm tra máy chủ đang chạy hoặc thử địa chỉ khác.`
+        : 'Không thể kết nối máy chủ Online (vui lòng nhập địa chỉ máy chủ hoặc bấm "Kết nối lại").'
+    );
   }
 
   private tryWebSocket(url: string): Promise<boolean> {
@@ -302,7 +431,7 @@ export class OnlineClient {
       const res = await fetch(this.resolveApiUrl('./api/session'), {
         method: 'POST',
         cache: 'no-store',
-        credentials: 'same-origin',
+        credentials: this.getFetchCredentialsMode(),
       });
       if (!res.ok) return false;
       const data = (await res.json()) as { ok?: boolean; cid?: string };
@@ -342,7 +471,7 @@ export class OnlineClient {
       try {
         const es = new EventSource(
           this.resolveApiUrl(`./api/stream?cid=${encodeURIComponent(cid)}`),
-          { withCredentials: true }
+          { withCredentials: this.getFetchCredentialsMode() === 'same-origin' }
         );
         const timer = window.setTimeout(() => {
           if (!settled) {
@@ -392,7 +521,7 @@ export class OnlineClient {
           this.resolveApiUrl(`./api/poll?cid=${encodeURIComponent(this.httpCid)}`),
           {
             cache: 'no-store',
-            credentials: 'same-origin',
+            credentials: this.getFetchCredentialsMode(),
           }
         );
         if (!res.ok) {
@@ -459,7 +588,7 @@ export class OnlineClient {
       fetch(this.resolveApiUrl(`./api/disconnect?cid=${encodeURIComponent(cid)}`), {
         method: 'POST',
         keepalive: true,
-        credentials: 'same-origin',
+        credentials: this.getFetchCredentialsMode(),
       }).catch(() => {});
     }
 
@@ -484,7 +613,7 @@ export class OnlineClient {
         headers: { 'Content-Type': 'application/json' },
         body: payload,
         cache: 'no-store',
-        credentials: 'same-origin',
+        credentials: this.getFetchCredentialsMode(),
       })
         .then(async (res) => {
           if (!res.ok) return;

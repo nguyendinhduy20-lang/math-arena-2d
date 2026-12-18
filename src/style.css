@@ -63,23 +63,28 @@ body {
 }
 
 #app {
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
+  background: radial-gradient(circle at center, #201710 0%, #0a0705 100%);
 }
 
 /* ============================================================================
    16:9 LOCKED GAME STAGE CONTAINER (Exact 1280x720 coordinate system scaled smoothly)
    ============================================================================ */
 .stage-frame {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 50%;
   width: 1280px;
   height: 720px;
+  min-width: 1280px;
+  min-height: 720px;
+  flex: none;
   transform-origin: center center;
+  transform: translate(-50%, -50%);
   background: var(--bg-obsidian);
   border: 2px solid var(--bronze-mid);
   box-shadow:
@@ -2046,4 +2051,46 @@ body {
   font-weight: 900;
   letter-spacing: 0.08em;
 }
+
+.online-server-box {
+  margin-top: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(14, 24, 34, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.online-server-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #7dd3fc;
+}
+
+.online-server-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--bronze-mid);
+  background: rgba(12, 9, 7, 0.92);
+  color: var(--ivory-text);
+  font-size: 12px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+
+.online-server-input:focus {
+  outline: none;
+  border-color: #38bdf8;
+}
+
+.online-server-btn {
+  padding: 8px 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 

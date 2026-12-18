@@ -47,6 +47,8 @@ jobs:
         run: npm test
 
       - name: Build production web bundle
+        env:
+          VITE_ONLINE_SERVER_URL: ${{ vars.ONLINE_SERVER_URL }}
         run: npm run build
 
       - name: Sync Capacitor Android project

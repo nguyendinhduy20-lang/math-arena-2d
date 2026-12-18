@@ -23,7 +23,7 @@ import type {
   GameMode,
   MathBreakSession,
 } from '../engine/types';
-import { OnlineBattleMirror, OnlineClient } from '../net/OnlineClient';
+import { isNativeOfflineApp, OnlineBattleMirror, OnlineClient } from '../net/OnlineClient';
 import type {
   NetFighterState,
   NetMathPromptPayload,
@@ -100,6 +100,7 @@ export class AppController {
   private onlineMathSelectedKey: ChoiceKey | null = null;
   private onlineRoomFilter = 'ALL';
   private onlineMatchWinner: 0 | 1 | null = null;
+  private fillScreenMode = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -107,6 +108,12 @@ export class AppController {
     this.stageFrame.className = 'stage-frame';
     this.root.innerHTML = '';
     this.root.appendChild(this.stageFrame);
+
+    try {
+      this.fillScreenMode = localStorage.getItem('math_arena_fill_screen_v1') === '1';
+    } catch {
+      this.fillScreenMode = false;
+    }
 
     const savedName = (() => {
       try {
@@ -181,7 +188,12 @@ export class AppController {
 
     this.updateViewportScale();
     window.addEventListener('resize', () => this.updateViewportScale());
+    window.visualViewport?.addEventListener('resize', () => this.updateViewportScale());
     window.addEventListener('orientationchange', () => setTimeout(() => this.updateViewportScale(), 120));
+    document.addEventListener('fullscreenchange', () => {
+      this.updateViewportScale();
+      this.updateFullscreenButtonLabel();
+    });
 
     // Unlock audio cleanly on first gesture anywhere
     window.addEventListener(
@@ -199,22 +211,93 @@ export class AppController {
   }
 
   public updateViewportScale(): void {
-    const vw = window.innerWidth || document.documentElement.clientWidth || CANVAS_W;
-    const vh = window.innerHeight || document.documentElement.clientHeight || CANVAS_H;
-    let scale = Math.min(vw / CANVAS_W, vh / CANVAS_H);
-    if (!Number.isFinite(scale) || scale <= 0.05) scale = Math.max(0.25, Math.min(1, vw / CANVAS_W) || 1);
-    this.stageFrame.style.transform = `scale(${scale.toFixed(4)})`;
+    const vv = window.visualViewport;
+    const vw = vv?.width || window.innerWidth || document.documentElement.clientWidth || CANVAS_W;
+    const vh = vv?.height || window.innerHeight || document.documentElement.clientHeight || CANVAS_H;
+    const scaleX = vw / CANVAS_W;
+    const scaleY = vh / CANVAS_H;
+    let fitScale = Math.min(scaleX, scaleY);
+    if (!Number.isFinite(fitScale) || fitScale <= 0.05) {
+      fitScale = Math.max(0.25, Math.min(1, vw / CANVAS_W) || 1);
+    }
+
+    if (this.fillScreenMode && Number.isFinite(scaleX) && Number.isFinite(scaleY) && scaleX > 0.05 && scaleY > 0.05) {
+      this.stageFrame.style.transform = `translate(-50%, -50%) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+    } else {
+      this.stageFrame.style.transform = `translate(-50%, -50%) scale(${fitScale.toFixed(4)})`;
+    }
+  }
+
+  private getFullscreenButtonLabel(): string {
+    if (isNativeOfflineApp()) {
+      return this.fillScreenMode ? '⛶ CHẾ ĐỘ: TRÀN VIỀN' : '⛶ TOÀN MÀN HÌNH (16:9)';
+    }
+    if (document.fullscreenElement) {
+      return '⛶ THOÁT TOÀN MÀN HÌNH';
+    }
+    return this.fillScreenMode ? '⛶ CHẾ ĐỘ: TRÀN VIỀN' : '⛶ TOÀN MÀN HÌNH';
+  }
+
+  private updateFullscreenButtonLabel(): void {
+    const btn = this.stageFrame.querySelector('#btn-title-fs') as HTMLElement | null;
+    if (btn) btn.textContent = this.getFullscreenButtonLabel();
+  }
+
+  private toggleFillScreenMode(): void {
+    this.fillScreenMode = !this.fillScreenMode;
+    try {
+      localStorage.setItem('math_arena_fill_screen_v1', this.fillScreenMode ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    this.updateViewportScale();
+    this.updateFullscreenButtonLabel();
   }
 
   public requestLandscapeFullscreen(): void {
-    const el = document.documentElement;
-    if (el.requestFullscreen) {
-      el.requestFullscreen()
+    const nativeBridge = (window as unknown as {
+      MathArenaNative?: { enterFullscreen?: () => void };
+    }).MathArenaNative;
+
+    // On Android APK (Capacitor WebView): re-enforce native immersive fullscreen AND toggle 16:9 vs Edge-to-Edge Fill!
+    if (nativeBridge?.enterFullscreen || isNativeOfflineApp()) {
+      try {
+        nativeBridge?.enterFullscreen?.();
+      } catch {
+        // ignore
+      }
+      this.toggleFillScreenMode();
+      return;
+    }
+
+    // On Web browsers: toggle standard Fullscreen API, falling back cleanly to Fill mode if blocked (e.g. iframe)
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => this.toggleFillScreenMode());
+      return;
+    }
+
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const req = el.requestFullscreen
+      ? el.requestFullscreen()
+      : el.webkitRequestFullscreen
+      ? Promise.resolve(el.webkitRequestFullscreen())
+      : null;
+
+    if (req && typeof (req as Promise<void>).then === 'function') {
+      (req as Promise<void>)
         .then(() => {
           const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
           orientation?.lock?.('landscape').catch(() => {});
+          this.updateViewportScale();
+          this.updateFullscreenButtonLabel();
         })
-        .catch(() => {});
+        .catch(() => {
+          this.toggleFillScreenMode();
+        });
+    } else {
+      this.toggleFillScreenMode();
     }
   }
 
@@ -262,7 +345,7 @@ export class AppController {
           <div class="offline-badge">🤖 AI TỰ CHIẾN • 🧠 GIẢI TOÁN QUYẾT ĐÒN • 🌐 ONLINE PvP &amp; OFFLINE • 26 TƯỚNG</div>
           <div class="topbar-tools">
             <button id="btn-title-mute" class="btn-bronze">${this.audio.muted ? '🔇 TẮT TIẾNG' : '🔊 ÂM THANH'}</button>
-            <button id="btn-title-fs" class="btn-bronze">⛶ TOÀN MÀN HÌNH</button>
+            <button id="btn-title-fs" class="btn-bronze">${this.getFullscreenButtonLabel()}</button>
           </div>
         </div>
 
@@ -1463,8 +1546,18 @@ export class AppController {
               </div>
             </div>
 
-            <div class="online-tech-note">
-              <strong>🛡 Kiến trúc Online công bằng:</strong> Máy chủ chạy lõi chiến đấu 60Hz Authoritative, ẩn hoàn toàn đáp án đúng trước khi chọn (chống hack), tự bù trễ đường truyền <strong>RTT/2</strong> cho mốc Chí Mạng Nhanh (≤ 150ms) và nội suy mượt 60 FPS!
+            <div class="online-server-box">
+              <div class="online-server-label">🌐 ĐỊA CHỈ MÁY CHỦ ONLINE (DÙNG CHO APP APK / WI-FI LAN)</div>
+              <div class="online-join-row">
+                <input
+                  id="online-server-url"
+                  class="online-server-input"
+                  type="text"
+                  value="${this.escapeHtml(this.onlineClient.getConfiguredServerUrl())}"
+                  placeholder="${isNativeOfflineApp() ? 'VD: https://ten-server.run.app hoặc 192.168.1.5:5173' : 'Mặc định: tự động theo trang hiện tại (hoặc nhập URL khác)'}"
+                />
+                <button id="btn-online-save-server" class="btn-bronze online-server-btn">🔌 KẾT NỐI</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1481,6 +1574,30 @@ export class AppController {
       this.audio.playSfx('ui_click');
       this.onlineClient.disconnect(false);
       void this.ensureOnlineConnected();
+    });
+
+    const serverUrlInput = this.stageFrame.querySelector('#online-server-url') as HTMLInputElement | null;
+    const applyServerUrl = async () => {
+      this.audio.playSfx('ui_click');
+      try {
+        const saved = this.onlineClient.setCustomServerUrl(serverUrlInput?.value || '');
+        if (serverUrlInput && saved) serverUrlInput.value = saved;
+        this.onlineError = '';
+        this.renderOnlineErrorBanner();
+        this.onlineClient.disconnect(false);
+        await this.ensureOnlineConnected();
+      } catch (err) {
+        this.onlineError = err instanceof Error ? err.message : 'Địa chỉ máy chủ không hợp lệ.';
+        this.renderOnlineErrorBanner();
+      }
+    };
+    this.stageFrame.querySelector('#btn-online-save-server')?.addEventListener('click', () => {
+      void applyServerUrl();
+    });
+    serverUrlInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        void applyServerUrl();
+      }
     });
 
     const nameInput = this.stageFrame.querySelector('#online-name-input') as HTMLInputElement | null;

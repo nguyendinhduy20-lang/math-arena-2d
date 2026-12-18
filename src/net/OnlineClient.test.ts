@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildApiUrl, buildWsUrl, extractBaseHttpUrl } from './OnlineClient';
+import { buildApiUrl, buildWsUrl, extractBaseHttpUrl, normalizeServerUrl } from './OnlineClient';
 
-describe('OnlineClient URL Resolution (srcdoc / blob / subpath proxy safety)', () => {
+describe('OnlineClient URL Resolution (srcdoc / blob / subpath / custom server safety)', () => {
   it('resolves API and WebSocket URLs safely when window.location is about:srcdoc', () => {
     const base = extractBaseHttpUrl([
       'about:srcdoc',
@@ -36,5 +36,13 @@ describe('OnlineClient URL Resolution (srcdoc / blob / subpath proxy safety)', (
     expect(base).toBe('http://localhost:5173/');
     expect(buildApiUrl('./api/health', base)).toBe('http://localhost:5173/api/health');
     expect(buildWsUrl(base)).toBe('ws://localhost:5173/ws');
+  });
+
+  it('normalizes user-configured cloud HTTPS, WSS, and Wi-Fi LAN server URLs cleanly', () => {
+    expect(normalizeServerUrl('math-arena.run.app')).toBe('https://math-arena.run.app/');
+    expect(normalizeServerUrl('wss://math-arena.run.app/ws')).toBe('https://math-arena.run.app/');
+    expect(normalizeServerUrl('192.168.1.15:5173')).toBe('http://192.168.1.15:5173/');
+    expect(normalizeServerUrl('http://192.168.1.15:5173/api/health')).toBe('http://192.168.1.15:5173/');
+    expect(normalizeServerUrl('')).toBeNull();
   });
 });
