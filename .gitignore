@@ -12,6 +12,7 @@ dist
 dist-ssr
 dist-server
 *.local
+.firebaserc
 __pycache__/
 *.pyc
 

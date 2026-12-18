@@ -383,7 +383,7 @@ export class OnlineClient {
             }
             done(false);
           }
-        }, 1500);
+        }, 5500);
 
         ws.onopen = () => {
           clearTimeout(timer);
@@ -478,7 +478,7 @@ export class OnlineClient {
             es.close();
             done(false);
           }
-        }, 800);
+        }, 2500);
 
         es.addEventListener('ready', () => {
           clearTimeout(timer);

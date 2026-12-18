@@ -16,10 +16,10 @@ const PROJECT_ROOT = fs.existsSync(path.resolve(__dirname, '../dist/index.html')
   : path.resolve(__dirname, '../..');
 const DIST_DIR = path.join(PROJECT_ROOT, 'dist');
 
-const PORT = Number(process.env.PORT || 5173);
-// '::' = dual-stack: serves IPv4 (127.0.0.1, LAN) AND IPv6 (::1), so the preview
-// proxy can reach us whether "localhost" resolves to 127.0.0.1 or ::1.
-const HOST = process.env.HOST || '::';
+const PORT = Number(process.env.PORT || 8080);
+// On Cloud Run (K_SERVICE), bind strictly to 0.0.0.0; locally use dual-stack '::'
+// so IPv4 and IPv6 localhost both work cleanly.
+const HOST = process.env.K_SERVICE ? '0.0.0.0' : (process.env.HOST || '::');
 const GZIP_CACHE = new Map<string, Buffer>();
 
 const MIME_TYPES: Record<string, string> = {
@@ -216,7 +216,7 @@ export function createGameServer() {
       const cid = reqUrl.searchParams.get('cid') || '';
       const session = httpSessions.get(cid);
       if (!session || !session.open) {
-        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders });
         res.end(JSON.stringify({ ok: false, error: 'SESSION_NOT_FOUND' }));
         return;
       }
