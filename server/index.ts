@@ -34,6 +34,10 @@ const MIME_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
 };
 
 interface HttpClientSession {
@@ -405,8 +409,39 @@ export function createGameServer() {
       return;
     }
 
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+      const [rawStart, rawEnd] = rangeHeader.slice('bytes='.length).split('-');
+      const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+      const end = rawEnd ? Math.min(stat.size - 1, Number.parseInt(rawEnd, 10)) : stat.size - 1;
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end || start >= stat.size) {
+        res.writeHead(416, {
+          'Content-Range': `bytes */${stat.size}`,
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end();
+        return;
+      }
+      const chunkSize = end - start + 1;
+      res.writeHead(206, {
+        'Content-Type': mime,
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(chunkSize),
+        'Cache-Control': cacheHeader,
+        'Access-Control-Allow-Origin': '*',
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+
     res.writeHead(200, {
       'Content-Type': mime,
+      'Accept-Ranges': 'bytes',
       'Content-Length': String(stat.size),
       'Cache-Control': cacheHeader,
       'Access-Control-Allow-Origin': '*',

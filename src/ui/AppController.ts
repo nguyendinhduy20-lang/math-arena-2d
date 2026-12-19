@@ -195,17 +195,17 @@ export class AppController {
       this.updateFullscreenButtonLabel();
     });
 
-    // Unlock audio cleanly on first gesture anywhere
-    window.addEventListener(
-      'pointerdown',
-      () => {
-        this.audio.unlock();
-        if (this.currentScreen !== 'BATTLE' && this.currentScreen !== 'ONLINE_BATTLE') {
-          this.audio.playBgm('menu');
-        }
-      },
-      { once: true }
-    );
+    // Unlock audio cleanly on first gesture anywhere (tap, click, or key press)
+    const unlockOnce = () => {
+      this.audio.unlock();
+      if (this.currentScreen !== 'BATTLE' && this.currentScreen !== 'ONLINE_BATTLE') {
+        this.audio.playBgm('menu');
+      }
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce);
+    window.addEventListener('keydown', unlockOnce);
 
     this.showTitleScreen();
   }
@@ -328,6 +328,7 @@ export class AppController {
     this.onlineMirror = null;
     this.onlineMathPrompt = null;
     this.audio.setBgmDucked(false);
+    this.audio.playBgm('menu');
 
     const leftChar = ROSTER_MAP['OP_ZORO'];
     const rightChar = ROSTER_MAP['TQ_LUBO'];

@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AudioEngine, BGM_TRACK_ASSETS } from './AudioEngine';
+
+class MockAudioElement {
+  public src: string;
+  public loop = false;
+  public preload = '';
+  public volume = 1;
+  public muted = false;
+  public paused = true;
+  public currentTime = 0;
+  public playCount = 0;
+  public attrs: Record<string, string> = {};
+
+  constructor(src: string) {
+    this.src = src;
+  }
+
+  public setAttribute(k: string, v: string): void {
+    this.attrs[k] = v;
+  }
+
+  public play(): Promise<void> {
+    this.paused = false;
+    this.playCount += 1;
+    return Promise.resolve();
+  }
+
+  public pause(): void {
+    this.paused = true;
+  }
+}
+
+describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
+  const originalAudio = globalThis.Audio;
+
+  afterEach(() => {
+    if (originalAudio === undefined) {
+      delete (globalThis as unknown as { Audio?: unknown }).Audio;
+    } else {
+      globalThis.Audio = originalAudio;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('maps lobby and all 3 battle arenas to the exact 4 MP3 tracks', () => {
+    expect(BGM_TRACK_ASSETS.menu).toEqual({
+      url: './assets/audio/hanh_lang_tinh_lang.mp3',
+      title: 'Hành Lang Tĩnh Lặng',
+    });
+    expect(BGM_TRACK_ASSETS.sunny).toEqual({
+      url: './assets/audio/ra_khoi_hao_khi.mp3',
+      title: 'Ra Khơi Hào Khí',
+    });
+    expect(BGM_TRACK_ASSETS.chunin).toEqual({
+      url: './assets/audio/y_chi_nhan_gia.mp3',
+      title: 'Ý Chí Nhẫn Giả',
+    });
+    expect(BGM_TRACK_ASSETS.three_kingdoms).toEqual({
+      url: './assets/audio/hung_ca_co_thanh.mp3',
+      title: 'Hùng Ca Cổ Thành',
+    });
+  });
+
+  it('keeps lobby music continuous across lobby screens, switches cleanly into each battle track, and ducks/mutes properly', () => {
+    const created: MockAudioElement[] = [];
+    (globalThis as unknown as { Audio: unknown }).Audio = class extends MockAudioElement {
+      constructor(src: string) {
+        super(src);
+        created.push(this);
+      }
+    };
+
+    const audio = new AudioEngine();
+    audio.playBgm('menu');
+    expect(audio.getCurrentTrackTitle()).toBe('Hành Lang Tĩnh Lặng');
+    expect(created).toHaveLength(1);
+    expect(created[0].loop).toBe(true);
+    expect(created[0].paused).toBe(false);
+
+    // Calling playBgm('menu') again (e.g. Title -> Select -> Online Hub) must NOT restart the track
+    audio.playBgm('menu');
+    expect(created[0].playCount).toBe(1);
+
+    // Entering Thousand Sunny Deck switches to Ra Khơi Hào Khí
+    audio.playBgm('sunny');
+    expect(audio.getCurrentTrackTitle()).toBe('Ra Khơi Hào Khí');
+    expect(created).toHaveLength(2);
+    expect(created[1].src).toBe('./assets/audio/ra_khoi_hao_khi.mp3');
+    expect(created[1].paused).toBe(false);
+
+    // Math break ducking lowers volume smoothly
+    audio.setBgmDucked(true);
+    expect(created[1].volume).toBeLessThan(audio.bgmVolume);
+    audio.setBgmDucked(false);
+    expect(created[1].volume).toBeCloseTo(audio.bgmVolume, 2);
+
+    // Switching to Chunin & Three Kingdoms arenas plays the remaining 2 battle tracks
+    audio.playBgm('chunin');
+    expect(audio.getCurrentTrackTitle()).toBe('Ý Chí Nhẫn Giả');
+    audio.playBgm('three_kingdoms');
+    expect(audio.getCurrentTrackTitle()).toBe('Hùng Ca Cổ Thành');
+
+    // Victory screen transitions gently back to lobby track (Hành Lang Tĩnh Lặng)
+    audio.playBgm('victory');
+    expect(audio.getCurrentTrackTitle()).toBe('Hành Lang Tĩnh Lặng');
+
+    // Mute/unmute propagates to active track
+    expect(audio.toggleMute()).toBe(true);
+    expect(created[0].muted).toBe(true);
+    expect(audio.toggleMute()).toBe(false);
+    expect(created[0].muted).toBe(false);
+
+    audio.stopBgm();
+    expect(audio.getCurrentTrackTitle()).toBe('');
+  });
+});
