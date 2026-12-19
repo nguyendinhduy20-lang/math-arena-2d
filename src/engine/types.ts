@@ -86,7 +86,13 @@ export type WeaponStyle =
   | 'wind_katana'
   | 'shadow_blades'
   | 'fox_orb'
-  | 'dragon_chi';
+  | 'dragon_chi'
+  | 'sailor_anchor'
+  | 'frost_magic'
+  | 'thunder_bolt'
+  | 'psychic_orb'
+  | 'divine_ki'
+  | 'majin_candy';
 
 export type AnchorSlot = 'handR' | 'handL' | 'mouth' | 'back' | 'orbit' | 'legR';
 
@@ -111,7 +117,12 @@ export interface WeaponAnchorSpec {
     | 'shadow'
     | 'petals'
     | 'fox_fire'
-    | 'dragon_chi';
+    | 'dragon_chi'
+    | 'frost'
+    | 'electric'
+    | 'psychic'
+    | 'divine_ui'
+    | 'majin';
   /** Optional high-resolution extracted 2D weapon PNG path under /assets/weapons/ (tip oriented UP) */
   spritePath?: string;
   /** Grip pivot position from bottom (0.0 = bottom butt, 1.0 = top tip) */
@@ -119,7 +130,7 @@ export interface WeaponAnchorSpec {
 }
 
 export interface CharacterConfig {
-  folder: string; // Char_01 .. Char_24
+  folder: string; // Char_01 .. Char_34
   character_id: string;
   name: string;
   title: string;

@@ -3,6 +3,7 @@
 
 import { PORTRAITS_1 } from './assets/portraits_1';
 import { PORTRAITS_2 } from './assets/portraits_2';
+import { PORTRAITS_3 } from './assets/portraits_3';
 import { SPRITES_1 } from './assets/sprites_1';
 import { SPRITES_2 } from './assets/sprites_2';
 import { SPRITES_3 } from './assets/sprites_3';
@@ -10,12 +11,14 @@ import { SPRITES_4 } from './assets/sprites_4';
 import { SPRITES_5 } from './assets/sprites_5';
 import { SPRITES_6 } from './assets/sprites_6';
 import { SPRITES_7 } from './assets/sprites_7';
+import { SPRITES_8 } from './assets/sprites_8';
+import { SPRITES_9 } from './assets/sprites_9';
 import { WEAPONS_1 } from './assets/weapons_1';
 import { ARENAS_1 } from './assets/arenas_1';
 import { ARENAS_2 } from './assets/arenas_2';
 import { ARENAS_3 } from './assets/arenas_3';
 
-export const PORTRAIT_ASSETS: Record<string, string> = { ...PORTRAITS_1, ...PORTRAITS_2 };
-export const SPRITE_ASSETS: Record<string, string> = { ...SPRITES_1, ...SPRITES_2, ...SPRITES_3, ...SPRITES_4, ...SPRITES_5, ...SPRITES_6, ...SPRITES_7 };
+export const PORTRAIT_ASSETS: Record<string, string> = { ...PORTRAITS_1, ...PORTRAITS_2, ...PORTRAITS_3 };
+export const SPRITE_ASSETS: Record<string, string> = { ...SPRITES_1, ...SPRITES_2, ...SPRITES_3, ...SPRITES_4, ...SPRITES_5, ...SPRITES_6, ...SPRITES_7, ...SPRITES_8, ...SPRITES_9 };
 export const WEAPON_ASSETS: Record<string, string> = { ...WEAPONS_1 };
 export const ARENA_ASSETS: Record<string, string> = { ...ARENAS_1, ...ARENAS_2, ...ARENAS_3 };

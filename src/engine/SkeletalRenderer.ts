@@ -898,6 +898,59 @@ export class SkeletalRenderer {
         if (pose.trailActive) {
           this.pushTrail(fighter.playerIndex, orbX + f * 24, orbY, orbX - f * 12, orbY);
         }
+      } else if (anchor.auraEffect === 'frost') {
+        ctx.globalCompositeOperation = 'lighter';
+        const orbX = ax + f * (50 + pose.weaponThrust * 1.15);
+        const orbY = ay - 14 + Math.sin(t * 4.5) * 9;
+        const orbR = activeCombat ? 24 : 16;
+        const orbGrad = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, orbR * 1.6);
+        orbGrad.addColorStop(0, '#ffffff');
+        orbGrad.addColorStop(0.45, '#7be8ff');
+        orbGrad.addColorStop(1, 'rgba(123, 232, 255, 0)');
+        ctx.fillStyle = orbGrad;
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, orbR * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        // Orbiting diamond frost crystals
+        for (let i = 0; i < 4; i++) {
+          const ang = t * 3.1 + (i * Math.PI) / 2;
+          const fx = ax + Math.cos(ang) * 72;
+          const fy = ay - 22 + Math.sin(ang) * 36;
+          ctx.fillStyle = withAlpha('#d9f8ff', activeCombat ? 0.92 : 0.68);
+          ctx.beginPath();
+          ctx.moveTo(fx, fy - 9);
+          ctx.lineTo(fx + 6, fy);
+          ctx.lineTo(fx, fy + 9);
+          ctx.lineTo(fx - 6, fy);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (pose.trailActive) {
+          this.pushTrail(fighter.playerIndex, orbX + f * 26, orbY, orbX - f * 14, orbY);
+        }
+      } else if (anchor.auraEffect === 'psychic') {
+        ctx.globalCompositeOperation = 'lighter';
+        const orbX = ax + f * (56 + pose.weaponThrust * 1.2);
+        const orbY = ay - 16 + Math.sin(t * 5.2) * 8;
+        const orbR = activeCombat ? 26 : 18;
+        const orbGrad = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, orbR * 1.65);
+        orbGrad.addColorStop(0, '#2a0845');
+        orbGrad.addColorStop(0.42, '#a84dff');
+        orbGrad.addColorStop(0.75, '#e2a8ff');
+        orbGrad.addColorStop(1, 'rgba(168, 77, 255, 0)');
+        ctx.fillStyle = orbGrad;
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, orbR * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+        // Swirling psychic telekinesis rings
+        ctx.strokeStyle = withAlpha('#d580ff', activeCombat ? 0.85 : 0.45);
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(orbX, orbY, orbR * 1.35, orbR * 0.52, t * 2.4, 0, Math.PI * 2);
+        ctx.stroke();
+        if (pose.trailActive) {
+          this.pushTrail(fighter.playerIndex, orbX + f * 28, orbY, orbX - f * 14, orbY);
+        }
       }
       ctx.restore();
       return;
@@ -1017,21 +1070,52 @@ export class SkeletalRenderer {
 
     switch (style) {
       case 'haki_fists':
-      case 'eight_gates': {
-        // Enlarged glowing Haki/Eight-Gates strike gauntlet aura around hand!
+      case 'eight_gates':
+      case 'thunder_bolt':
+      case 'divine_ki':
+      case 'majin_candy': {
+        // Enlarged glowing energy gauntlet / ki / lightning / majin burst around hand during combat!
         if (!active) return;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const r = style === 'haki_fists' ? 28 : 24;
-        const grad = ctx.createRadialGradient(14, 0, 4, 14, 0, r * 1.4);
+        const r = style === 'divine_ki' ? 32 : style === 'majin_candy' ? 28 : style === 'haki_fists' ? 28 : 24;
+        const grad = ctx.createRadialGradient(16, 0, 4, 16, 0, r * 1.45);
         grad.addColorStop(0, '#ffffff');
         grad.addColorStop(0.4, anchor.colorAccent);
+        grad.addColorStop(0.75, withAlpha(anchor.colorPrimary, 0.55));
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(16, 0, r * 1.4, 0, Math.PI * 2);
+        ctx.arc(16, 0, r * 1.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        return;
+      }
+
+      case 'sailor_anchor': {
+        // Heavy bronze captain anchor swung during combat/charge!
+        if (!active) return;
+        ctx.strokeStyle = '#6c471e';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(len * 0.85, 0);
+        ctx.stroke();
+
+        // Crossbar
+        ctx.strokeStyle = '#e0b052';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(len * 0.25, -16);
+        ctx.lineTo(len * 0.25, 16);
+        ctx.stroke();
+
+        // Curved anchor flukes
+        ctx.strokeStyle = '#c9933b';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(len * 0.65, 0, 26, -1.15, 1.15);
+        ctx.stroke();
         return;
       }
 
@@ -1183,20 +1267,44 @@ export class SkeletalRenderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    if (anchor.auraEffect === 'chidori') {
-      // Crackling blue lightning bolts!
-      ctx.strokeStyle = '#75ebff';
-      ctx.lineWidth = 2.6;
+    if (anchor.auraEffect === 'chidori' || anchor.auraEffect === 'electric') {
+      // Crackling lightning bolts (Chidori cyan / Pikachu 100,000V golden-yellow!)
+      ctx.strokeStyle = anchor.auraEffect === 'electric' ? '#ffea00' : '#75ebff';
+      ctx.lineWidth = anchor.auraEffect === 'electric' ? 3.2 : 2.6;
       for (let b = 0; b < 3; b++) {
         ctx.beginPath();
         ctx.moveTo(0, 0);
         for (let k = 1; k <= 5; k++) {
           const lx = (k / 5) * len;
-          const ly = Math.sin(t * 48 + k * 4.7 + b * 2.3) * 14;
+          const ly = Math.sin(t * 50 + k * 4.9 + b * 2.3) * 15;
           ctx.lineTo(lx, ly);
         }
         ctx.stroke();
       }
+    } else if (anchor.auraEffect === 'divine_ui') {
+      // Ultra Instinct blazing silver-blue ki ribbon + star sparks
+      ctx.strokeStyle = withAlpha('#60c5ff', active ? 0.9 : 0.45);
+      ctx.lineWidth = active ? 10 : 5;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(len * 1.08, 0);
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha('#ffffff', active ? 0.88 : 0.4);
+      ctx.lineWidth = active ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(len * 1.08, 0);
+      ctx.stroke();
+    } else if (anchor.auraEffect === 'majin') {
+      // Fat Buu magenta-pink candy beam ribbon
+      ctx.strokeStyle = withAlpha('#ff66b2', active ? 0.88 : 0.45);
+      ctx.lineWidth = active ? 9 : 4.5;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      for (let k = 1; k <= 6; k++) {
+        ctx.lineTo((k / 6) * len, Math.sin(t * 16 + k * 1.2) * 8);
+      }
+      ctx.stroke();
     } else if (anchor.auraEffect === 'haki' || anchor.auraEffect === 'amaterasu' || anchor.auraEffect === 'shadow') {
       // Haki black-crimson/purple edge aura + lightning sparks
       ctx.strokeStyle = withAlpha(anchor.colorAccent, active ? 0.85 : 0.45);
