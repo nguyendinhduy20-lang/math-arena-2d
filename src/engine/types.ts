@@ -161,7 +161,13 @@ export interface CharacterConfig {
   heightScale: number; // visual height scale around 1.0
 }
 
-export type ArenaId = 'thousand_sunny_deck' | 'chunin_exams_arena' | 'three_kingdoms_courtyard';
+export type ArenaId =
+  | 'thousand_sunny_deck'
+  | 'chunin_exams_arena'
+  | 'three_kingdoms_courtyard'
+  | 'cosmic_moon_arena'
+  | 'enchanted_forest_glade'
+  | 'royal_castle_plaza';
 
 export interface ArenaConfig {
   id: ArenaId;
@@ -173,7 +179,13 @@ export interface ArenaConfig {
   centerXRatio: number; // 0..1 horizontal focal center of the fighting ring in panoramic image
   ambientTint: string;
   floorShadowColor: string;
-  particleType: 'ocean_sparkle' | 'sand_leaves' | 'fire_embers';
+  particleType:
+    | 'ocean_sparkle'
+    | 'sand_leaves'
+    | 'fire_embers'
+    | 'cosmic_stars'
+    | 'forest_fireflies'
+    | 'castle_fireworks';
   bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms';
 }
 

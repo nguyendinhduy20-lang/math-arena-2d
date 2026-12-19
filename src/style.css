@@ -712,8 +712,8 @@ body {
 
 .arena-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
   height: 100%;
 }
 
@@ -728,7 +728,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 7px 9px;
+  padding: 5px 6px;
   transition: border-color 0.14s, transform 0.12s;
 }
 
@@ -736,7 +736,7 @@ body {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(12, 8, 5, 0.88) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(12, 8, 5, 0.9) 100%);
 }
 
 .arena-card.selected {
@@ -747,16 +747,22 @@ body {
 .arena-card-title {
   position: relative;
   z-index: 1;
-  font-size: 12px;
+  font-size: 10.5px;
+  line-height: 1.15;
   font-weight: 900;
   color: var(--gold-bright);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 .arena-card-sub {
   position: relative;
   z-index: 1;
-  font-size: 9.5px;
+  font-size: 8.2px;
+  line-height: 1.15;
   color: var(--ivory-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .match-opts {

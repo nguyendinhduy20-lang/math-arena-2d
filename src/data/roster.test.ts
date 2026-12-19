@@ -82,4 +82,31 @@ describe('Roster Integrity (26 existing + 8 expansion = 34 fighters)', () => {
       expect(bm.fighters[1].config.character_id).toBe(p2);
     }
   });
+
+  it('includes all 6 arenas (3 original + Vũ Trụ, Khu Rừng, Lâu Đài) with valid bundled WebP backdrops', async () => {
+    const { ARENAS, ARENA_MAP } = await import('./arenas');
+    expect(ARENAS).toHaveLength(6);
+    for (const aid of [
+      'thousand_sunny_deck',
+      'chunin_exams_arena',
+      'three_kingdoms_courtyard',
+      'cosmic_moon_arena',
+      'enchanted_forest_glade',
+      'royal_castle_plaza',
+    ] as const) {
+      const a = ARENA_MAP[aid];
+      expect(a, `Missing arena ${aid}`).toBeDefined();
+      expect(a.imagePath.startsWith('data:image/webp;base64,')).toBe(true);
+      const bm = new BattleStateMachine({
+        p1CharId: 'DBZ_GOKU_UI',
+        p2CharId: 'PKM_MEWTWO',
+        arenaId: aid,
+        mode: 'VS_AI',
+        difficulty: 'NORMAL',
+        roundsToWin: 2,
+        seed: 7,
+      });
+      expect(bm.arena.id).toBe(aid);
+    }
+  });
 });

@@ -102,6 +102,46 @@ export class ArenaRenderer {
         alpha: isLeaf ? 0.82 : 0.48,
         color: isLeaf ? '#65a844' : '#e6ca94',
       };
+    } else if (arena.particleType === 'cosmic_stars') {
+      // Zero-gravity blue crystal motes & cosmic stardust rising slowly on the moon
+      return {
+        x: randomPos ? Math.random() * width : Math.random() * width,
+        y: randomPos ? Math.random() * height : height + 15,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -(10 + Math.random() * 24),
+        size: 1.8 + Math.random() * 3.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.2,
+        alpha: 0.4 + Math.random() * 0.55,
+        color: Math.random() > 0.35 ? '#8ee8ff' : '#ffffff',
+      };
+    } else if (arena.particleType === 'forest_fireflies') {
+      // Glowing golden-lime fireflies + occasional drifting forest leaf
+      const isLeaf = Math.random() > 0.78;
+      return {
+        x: randomPos ? Math.random() * width : (isLeaf ? Math.random() * width : -20 + Math.random() * (width + 40)),
+        y: randomPos ? Math.random() * height * 0.86 : (isLeaf ? -16 : height * (0.25 + Math.random() * 0.62)),
+        vx: isLeaf ? -(18 + Math.random() * 28) : (Math.random() - 0.5) * 24,
+        vy: isLeaf ? 22 + Math.random() * 24 : -(8 + Math.random() * 18),
+        size: isLeaf ? 5.5 + Math.random() * 3.5 : 2.6 + Math.random() * 3.6,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 3.4,
+        alpha: isLeaf ? 0.78 : 0.55 + Math.random() * 0.42,
+        color: isLeaf ? '#68b847' : (Math.random() > 0.4 ? '#fff394' : '#b7ff7a'),
+      };
+    } else if (arena.particleType === 'castle_fireworks') {
+      // Warm golden twilight sparkles drifting gently over the royal plaza
+      return {
+        x: randomPos ? Math.random() * width : Math.random() * width,
+        y: randomPos ? Math.random() * height * 0.85 : height * 0.78 + Math.random() * 60,
+        vx: (Math.random() - 0.5) * 22 + 8,
+        vy: -(16 + Math.random() * 32),
+        size: 2.0 + Math.random() * 3.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.8,
+        alpha: 0.45 + Math.random() * 0.5,
+        color: Math.random() > 0.5 ? '#ffe082' : (Math.random() > 0.5 ? '#ffb3d9' : '#b3e5ff'),
+      };
     } else {
       // Three Kingdoms fire embers rising from left/right braziers
       const fromLeft = Math.random() > 0.5;
@@ -342,6 +382,158 @@ export class ArenaRenderer {
         ctx.fill();
       }
       ctx.globalCompositeOperation = 'source-over';
+    } else if (arena.id === 'cosmic_moon_arena') {
+      // 1. Pulsing cyan atmospheric halo around Earth rising over the lunar horizon
+      ctx.globalCompositeOperation = 'lighter';
+      const earthPulse = 0.16 + Math.sin(globalTime * 1.3) * 0.05;
+      const ex = ox + drawW * 0.5;
+      const ey = oy + drawH * 0.44;
+      const earthGrad = ctx.createRadialGradient(ex, ey, drawW * 0.14, ex, ey, drawW * 0.31);
+      earthGrad.addColorStop(0, `rgba(110, 215, 255, ${earthPulse})`);
+      earthGrad.addColorStop(0.55, `rgba(65, 165, 255, ${earthPulse * 0.55})`);
+      earthGrad.addColorStop(1, 'rgba(40, 120, 255, 0)');
+      ctx.fillStyle = earthGrad;
+      ctx.beginPath();
+      ctx.arc(ex, ey, drawW * 0.31, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Twinkling deep-space stars
+      for (let s = 0; s < 18; s++) {
+        const sx = ox + drawW * (((s * 0.173 + 0.04) % 0.92) + 0.04);
+        const sy = oy + drawH * (((s * 0.137 + 0.03) % 0.34) + 0.03);
+        const tw = 0.25 + 0.75 * Math.abs(Math.sin(globalTime * (1.8 + (s % 4) * 0.6) + s * 1.9));
+        ctx.fillStyle = `rgba(225, 245, 255, ${tw * 0.85})`;
+        const r = s % 3 === 0 ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Staggered shooting stars (meteors) streaking diagonally across the starry sky
+      for (let m = 0; m < 2; m++) {
+        const period = m === 0 ? 4.4 : 6.1;
+        const phase = ((globalTime + m * 2.3) % period) / 1.15;
+        if (phase >= 0 && phase <= 1) {
+          const mx0 = ox + drawW * (m === 0 ? 0.18 : 0.82);
+          const my0 = oy + drawH * (m === 0 ? 0.06 : 0.08);
+          const dirX = m === 0 ? 1 : -1;
+          const mx = mx0 + dirX * phase * drawW * 0.26;
+          const my = my0 + phase * drawH * 0.19;
+          const tailX = mx - dirX * 85;
+          const tailY = my - 46;
+          const alpha = Math.sin(phase * Math.PI) * 0.92;
+          const mg = ctx.createLinearGradient(mx, my, tailX, tailY);
+          mg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          mg.addColorStop(0.45, `rgba(120, 225, 255, ${alpha * 0.65})`);
+          mg.addColorStop(1, 'rgba(120, 225, 255, 0)');
+          ctx.strokeStyle = mg;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(tailX, tailY);
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (arena.id === 'enchanted_forest_glade') {
+      // 1. Swaying diagonal volumetric golden sunbeams streaming through the upper forest canopy
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const sway = Math.sin(globalTime * 0.85 + i * 1.4) * 18;
+        const topX = ox + drawW * (0.48 + i * 0.075) + sway * 0.4;
+        const botX = topX - drawW * 0.18 + sway;
+        const beamAlpha = 0.06 + 0.04 * Math.sin(globalTime * 1.3 + i * 1.9);
+        const bg = ctx.createLinearGradient(topX, oy, botX, oy + drawH * 0.72);
+        bg.addColorStop(0, `rgba(255, 250, 195, ${beamAlpha * 1.5})`);
+        bg.addColorStop(0.6, `rgba(220, 255, 180, ${beamAlpha})`);
+        bg.addColorStop(1, 'rgba(200, 255, 170, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(topX - 24, oy);
+        ctx.lineTo(topX + 32, oy);
+        ctx.lineTo(botX + 68, oy + drawH * 0.72);
+        ctx.lineTo(botX - 42, oy + drawH * 0.72);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 2. Soft sunlit mist shimmer above the central woodland waterfall
+      const mistPulse = 0.14 + Math.sin(globalTime * 2.1) * 0.05;
+      const mx = ox + drawW * 0.5;
+      const my = oy + drawH * 0.6;
+      const mg = ctx.createRadialGradient(mx, my, 8, mx, my, 125);
+      mg.addColorStop(0, `rgba(235, 255, 240, ${mistPulse})`);
+      mg.addColorStop(1, 'rgba(180, 245, 220, 0)');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(mx, my, 125, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (arena.id === 'royal_castle_plaza') {
+      // 1. Animated blooming fireworks bursts in the twilight sky behind the royal castle
+      ctx.globalCompositeOperation = 'lighter';
+      const bursts = [
+        { rx: 0.665, ry: 0.185, period: 3.4, offset: 0.0, c1: '#ffe082', c2: '#ff8fb8' },
+        { rx: 0.735, ry: 0.295, period: 4.1, offset: 1.5, c1: '#ffd180', c2: '#b3e5fc' },
+        { rx: 0.175, ry: 0.135, period: 4.7, offset: 2.7, c1: '#fff1a8', c2: '#d7a8ff' },
+      ];
+      for (const fw of bursts) {
+        const p = ((globalTime + fw.offset) % fw.period) / 1.9;
+        if (p >= 0 && p <= 1) {
+          const fx = ox + drawW * fw.rx;
+          const fy = oy + drawH * fw.ry;
+          const radius = (18 + p * 86) * (drawH / 720);
+          const alpha = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
+          // Central flash glow
+          if (p < 0.35) {
+            const flashG = ctx.createRadialGradient(fx, fy, 2, fx, fy, 42);
+            flashG.addColorStop(0, `rgba(255, 250, 220, ${(1 - p / 0.35) * 0.75})`);
+            flashG.addColorStop(1, 'rgba(255, 200, 140, 0)');
+            ctx.fillStyle = flashG;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 42, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // 14 radial firework spark trails with gentle gravity droop
+          for (let k = 0; k < 14; k++) {
+            const ang = (k / 14) * Math.PI * 2;
+            const droop = p * p * 16;
+            const px = fx + Math.cos(ang) * radius;
+            const py = fy + Math.sin(ang) * radius + droop;
+            const tx = fx + Math.cos(ang) * radius * 0.68;
+            const ty = fy + Math.sin(ang) * radius * 0.68 + droop * 0.55;
+            ctx.strokeStyle = withAlpha(k % 2 === 0 ? fw.c1 : fw.c2, alpha * 0.85);
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+            ctx.fillStyle = withAlpha('#ffffff', alpha * 0.9);
+            ctx.beginPath();
+            ctx.arc(px, py, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 2. Warm flickering golden lantern glow halos anchored onto the wrought-iron plaza lamps
+      const lampFlicker = 0.22 + Math.sin(globalTime * 9.5) * 0.04 + Math.cos(globalTime * 15) * 0.025;
+      const lamps = [
+        [ox + drawW * 0.18, oy + drawH * 0.505, 92],
+        [ox + drawW * 0.82, oy + drawH * 0.505, 92],
+        [ox + drawW * 0.365, oy + drawH * 0.64, 52],
+        [ox + drawW * 0.632, oy + drawH * 0.64, 52],
+      ];
+      for (const [lx, ly, lr] of lamps) {
+        const lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, lr);
+        lg.addColorStop(0, `rgba(255, 224, 130, ${lampFlicker * 1.45})`);
+        lg.addColorStop(0.45, `rgba(255, 165, 65, ${lampFlicker * 0.6})`);
+        lg.addColorStop(1, 'rgba(255, 140, 40, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
 
@@ -470,14 +662,32 @@ export class ArenaRenderer {
       ctx.rotate(p.rot);
       ctx.globalAlpha = p.alpha;
       ctx.fillStyle = p.color;
-      if (arena.particleType === 'sand_leaves' && p.size > 5) {
+      if ((arena.particleType === 'sand_leaves' || arena.particleType === 'forest_fireflies') && p.size > 5) {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * 1.4, p.size * 0.55, 0, 0, Math.PI * 2);
         ctx.fill();
-      } else if (arena.particleType === 'fire_embers') {
+      } else if (
+        arena.particleType === 'fire_embers' ||
+        arena.particleType === 'forest_fireflies' ||
+        arena.particleType === 'castle_fireworks'
+      ) {
         ctx.globalCompositeOperation = 'lighter';
+        const pulse =
+          arena.particleType === 'forest_fireflies'
+            ? 0.55 + 0.45 * Math.sin(globalTime * 4.5 + p.rot * 3)
+            : 1;
+        ctx.globalAlpha = p.alpha * pulse;
         ctx.beginPath();
         ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (arena.particleType === 'cosmic_stars') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        ctx.moveTo(0, -p.size * 1.5);
+        ctx.lineTo(p.size * 0.6, 0);
+        ctx.lineTo(0, p.size * 1.5);
+        ctx.lineTo(-p.size * 0.6, 0);
+        ctx.closePath();
         ctx.fill();
       } else {
         ctx.beginPath();
