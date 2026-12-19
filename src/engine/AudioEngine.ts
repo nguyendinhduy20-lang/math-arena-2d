@@ -1,4 +1,12 @@
-export type BgmTrackId = 'menu' | 'sunny' | 'chunin' | 'three_kingdoms' | 'victory';
+export type BgmTrackId =
+  | 'menu'
+  | 'sunny'
+  | 'chunin'
+  | 'three_kingdoms'
+  | 'cosmic'
+  | 'forest'
+  | 'castle'
+  | 'victory';
 export type RealBgmTrackId = Exclude<BgmTrackId, 'victory'>;
 
 export interface BgmTrackMeta {
@@ -12,6 +20,9 @@ export interface BgmTrackMeta {
  * - `sunny` (Thousand Sunny Deck): Ra Khơi Hào Khí
  * - `chunin` (Chunin Exams Arena): Ý Chí Nhẫn Giả
  * - `three_kingdoms` (Three Kingdoms Courtyard): Hùng Ca Cổ Thành
+ * - `cosmic` (Đấu Trường Vũ Trụ): Lunar Vanguard
+ * - `forest` (Thung Lũng Khu Rừng): Sylvan Clash
+ * - `castle` (Quảng Trường Lâu Đài): Royal Fireworks
  */
 export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
   menu: {
@@ -29,6 +40,18 @@ export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
   three_kingdoms: {
     url: './assets/audio/hung_ca_co_thanh.mp3',
     title: 'Hùng Ca Cổ Thành',
+  },
+  cosmic: {
+    url: './assets/audio/lunar_vanguard.mp3',
+    title: 'Lunar Vanguard',
+  },
+  forest: {
+    url: './assets/audio/sylvan_clash.mp3',
+    title: 'Sylvan Clash',
+  },
+  castle: {
+    url: './assets/audio/royal_fireworks.mp3',
+    title: 'Royal Fireworks',
   },
 };
 

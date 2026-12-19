@@ -186,7 +186,7 @@ export interface ArenaConfig {
     | 'cosmic_stars'
     | 'forest_fireflies'
     | 'castle_fireworks';
-  bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms';
+  bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms' | 'cosmic' | 'forest' | 'castle';
 }
 
 export type GameMode = 'VS_AI' | 'VS_P2' | 'TRAINING';

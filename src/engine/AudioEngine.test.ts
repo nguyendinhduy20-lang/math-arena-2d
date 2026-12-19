@@ -43,7 +43,7 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     vi.restoreAllMocks();
   });
 
-  it('maps lobby and all 3 battle arenas to the exact 4 MP3 tracks', () => {
+  it('maps lobby and all 6 battle arenas to the exact 7 MP3 tracks', () => {
     expect(BGM_TRACK_ASSETS.menu).toEqual({
       url: './assets/audio/hanh_lang_tinh_lang.mp3',
       title: 'Hành Lang Tĩnh Lặng',
@@ -59,6 +59,18 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     expect(BGM_TRACK_ASSETS.three_kingdoms).toEqual({
       url: './assets/audio/hung_ca_co_thanh.mp3',
       title: 'Hùng Ca Cổ Thành',
+    });
+    expect(BGM_TRACK_ASSETS.cosmic).toEqual({
+      url: './assets/audio/lunar_vanguard.mp3',
+      title: 'Lunar Vanguard',
+    });
+    expect(BGM_TRACK_ASSETS.forest).toEqual({
+      url: './assets/audio/sylvan_clash.mp3',
+      title: 'Sylvan Clash',
+    });
+    expect(BGM_TRACK_ASSETS.castle).toEqual({
+      url: './assets/audio/royal_fireworks.mp3',
+      title: 'Royal Fireworks',
     });
   });
 
@@ -95,11 +107,17 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     audio.setBgmDucked(false);
     expect(created[1].volume).toBeCloseTo(audio.bgmVolume, 2);
 
-    // Switching to Chunin & Three Kingdoms arenas plays the remaining 2 battle tracks
+    // Switching across all remaining 5 battle arena tracks
     audio.playBgm('chunin');
     expect(audio.getCurrentTrackTitle()).toBe('Ý Chí Nhẫn Giả');
     audio.playBgm('three_kingdoms');
     expect(audio.getCurrentTrackTitle()).toBe('Hùng Ca Cổ Thành');
+    audio.playBgm('cosmic');
+    expect(audio.getCurrentTrackTitle()).toBe('Lunar Vanguard');
+    audio.playBgm('forest');
+    expect(audio.getCurrentTrackTitle()).toBe('Sylvan Clash');
+    audio.playBgm('castle');
+    expect(audio.getCurrentTrackTitle()).toBe('Royal Fireworks');
 
     // Victory screen transitions gently back to lobby track (Hành Lang Tĩnh Lặng)
     audio.playBgm('victory');

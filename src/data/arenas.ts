@@ -52,7 +52,7 @@ export const ARENAS: ArenaConfig[] = [
     ambientTint: 'rgba(110, 190, 255, 0.06)',
     floorShadowColor: 'rgba(8, 12, 24, 0.56)',
     particleType: 'cosmic_stars',
-    bgmTrack: 'chunin',
+    bgmTrack: 'cosmic',
   },
   {
     id: 'enchanted_forest_glade',
@@ -65,7 +65,7 @@ export const ARENAS: ArenaConfig[] = [
     ambientTint: 'rgba(175, 240, 145, 0.06)',
     floorShadowColor: 'rgba(18, 28, 14, 0.48)',
     particleType: 'forest_fireflies',
-    bgmTrack: 'sunny',
+    bgmTrack: 'forest',
   },
   {
     id: 'royal_castle_plaza',
@@ -78,7 +78,7 @@ export const ARENAS: ArenaConfig[] = [
     ambientTint: 'rgba(255, 195, 130, 0.06)',
     floorShadowColor: 'rgba(24, 16, 14, 0.5)',
     particleType: 'castle_fireworks',
-    bgmTrack: 'three_kingdoms',
+    bgmTrack: 'castle',
   },
 ];
 
