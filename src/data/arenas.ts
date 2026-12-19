@@ -80,6 +80,32 @@ export const ARENAS: ArenaConfig[] = [
     particleType: 'castle_fireworks',
     bgmTrack: 'castle',
   },
+  {
+    id: 'vietnam_alley_street',
+    name: 'Hẻm Khu Phố Việt Nam',
+    subtitle: 'Nắng chiều vàng ấm • Chim bay ngang trời',
+    universe: 'BONUS',
+    imagePath: ARENA_ASSETS['vietnam_alley_street'] || '/assets/arenas/vietnam_alley_street.jpg',
+    floorYRatio: 0.865,
+    centerXRatio: 0.5,
+    ambientTint: 'rgba(255, 206, 130, 0.06)',
+    floorShadowColor: 'rgba(32, 22, 14, 0.46)',
+    particleType: 'alley_birds',
+    bgmTrack: 'alley',
+  },
+  {
+    id: 'saigon_yacht_deck',
+    name: 'Du Thuyền Q1 • Cầu Ba Son',
+    subtitle: 'Sông Sài Gòn đêm neon • Cá heo nhảy mặt nước',
+    universe: 'BONUS',
+    imagePath: ARENA_ASSETS['saigon_yacht_deck'] || '/assets/arenas/saigon_yacht_deck.jpg',
+    floorYRatio: 0.875,
+    centerXRatio: 0.5,
+    ambientTint: 'rgba(95, 165, 255, 0.05)',
+    floorShadowColor: 'rgba(14, 10, 18, 0.52)',
+    particleType: 'yacht_dolphins',
+    bgmTrack: 'saigon_yacht',
+  },
 ];
 
 export const ARENA_MAP: Record<ArenaId, ArenaConfig> = ARENAS.reduce((acc, a) => {

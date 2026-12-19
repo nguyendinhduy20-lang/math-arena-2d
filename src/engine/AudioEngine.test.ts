@@ -31,7 +31,7 @@ class MockAudioElement {
   }
 }
 
-describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
+describe('AudioEngine (9 Mastered Google Drive BGM Tracks)', () => {
   const originalAudio = globalThis.Audio;
 
   afterEach(() => {
@@ -43,7 +43,7 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     vi.restoreAllMocks();
   });
 
-  it('maps lobby and all 6 battle arenas to the exact 7 MP3 tracks', () => {
+  it('maps lobby and all 8 battle arenas to the exact 9 MP3 tracks', () => {
     expect(BGM_TRACK_ASSETS.menu).toEqual({
       url: './assets/audio/hanh_lang_tinh_lang.mp3',
       title: 'Hành Lang Tĩnh Lặng',
@@ -71,6 +71,14 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     expect(BGM_TRACK_ASSETS.castle).toEqual({
       url: './assets/audio/royal_fireworks.mp3',
       title: 'Royal Fireworks',
+    });
+    expect(BGM_TRACK_ASSETS.alley).toEqual({
+      url: './assets/audio/alley_clash.mp3',
+      title: 'Alley Clash',
+    });
+    expect(BGM_TRACK_ASSETS.saigon_yacht).toEqual({
+      url: './assets/audio/neon_horizon.mp3',
+      title: 'Neon Horizon',
     });
   });
 
@@ -107,7 +115,7 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     audio.setBgmDucked(false);
     expect(created[1].volume).toBeCloseTo(audio.bgmVolume, 2);
 
-    // Switching across all remaining 5 battle arena tracks
+    // Switching across all remaining 7 battle arena tracks
     audio.playBgm('chunin');
     expect(audio.getCurrentTrackTitle()).toBe('Ý Chí Nhẫn Giả');
     audio.playBgm('three_kingdoms');
@@ -118,6 +126,10 @@ describe('AudioEngine (4 Mastered Google Drive BGM Tracks)', () => {
     expect(audio.getCurrentTrackTitle()).toBe('Sylvan Clash');
     audio.playBgm('castle');
     expect(audio.getCurrentTrackTitle()).toBe('Royal Fireworks');
+    audio.playBgm('alley');
+    expect(audio.getCurrentTrackTitle()).toBe('Alley Clash');
+    audio.playBgm('saigon_yacht');
+    expect(audio.getCurrentTrackTitle()).toBe('Neon Horizon');
 
     // Victory screen transitions gently back to lobby track (Hành Lang Tĩnh Lặng)
     audio.playBgm('victory');

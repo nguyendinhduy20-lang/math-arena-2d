@@ -6,6 +6,8 @@ export type BgmTrackId =
   | 'cosmic'
   | 'forest'
   | 'castle'
+  | 'alley'
+  | 'saigon_yacht'
   | 'victory';
 export type RealBgmTrackId = Exclude<BgmTrackId, 'victory'>;
 
@@ -23,6 +25,8 @@ export interface BgmTrackMeta {
  * - `cosmic` (Đấu Trường Vũ Trụ): Lunar Vanguard
  * - `forest` (Thung Lũng Khu Rừng): Sylvan Clash
  * - `castle` (Quảng Trường Lâu Đài): Royal Fireworks
+ * - `alley` (Hẻm Khu Phố Việt Nam): Alley Clash
+ * - `saigon_yacht` (Boong Tàu Du Thuyền Quận 1): Neon Horizon
  */
 export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
   menu: {
@@ -52,6 +56,14 @@ export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
   castle: {
     url: './assets/audio/royal_fireworks.mp3',
     title: 'Royal Fireworks',
+  },
+  alley: {
+    url: './assets/audio/alley_clash.mp3',
+    title: 'Alley Clash',
+  },
+  saigon_yacht: {
+    url: './assets/audio/neon_horizon.mp3',
+    title: 'Neon Horizon',
   },
 };
 

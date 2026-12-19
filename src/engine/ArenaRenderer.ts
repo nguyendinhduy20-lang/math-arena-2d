@@ -142,6 +142,32 @@ export class ArenaRenderer {
         alpha: 0.45 + Math.random() * 0.5,
         color: Math.random() > 0.5 ? '#ffe082' : (Math.random() > 0.5 ? '#ffb3d9' : '#b3e5ff'),
       };
+    } else if (arena.particleType === 'alley_birds') {
+      // Warm golden afternoon dust motes floating lazily through the Vietnamese alley sunlight
+      return {
+        x: randomPos ? Math.random() * width : -15,
+        y: randomPos ? Math.random() * height * 0.88 : height * (0.2 + Math.random() * 0.65),
+        vx: 10 + Math.random() * 18,
+        vy: -5 + Math.random() * 10,
+        size: 1.6 + Math.random() * 2.6,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.4,
+        alpha: 0.3 + Math.random() * 0.42,
+        color: Math.random() > 0.4 ? '#ffe49e' : '#ffd080',
+      };
+    } else if (arena.particleType === 'yacht_dolphins') {
+      // Subtle neon river-breeze reflections & mist sparkles over Saigon River deck
+      return {
+        x: randomPos ? Math.random() * width : Math.random() * width,
+        y: randomPos ? height * (0.45 + Math.random() * 0.45) : height * (0.58 + Math.random() * 0.25),
+        vx: -14 - Math.random() * 22,
+        vy: -6 + Math.random() * 12,
+        size: 1.5 + Math.random() * 2.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.8,
+        alpha: 0.32 + Math.random() * 0.42,
+        color: Math.random() > 0.5 ? '#7fe6ff' : (Math.random() > 0.5 ? '#ff9ee0' : '#ffe29c'),
+      };
     } else {
       // Three Kingdoms fire embers rising from left/right braziers
       const fromLeft = Math.random() > 0.5;
@@ -534,6 +560,313 @@ export class ArenaRenderer {
         ctx.fill();
       }
       ctx.globalCompositeOperation = 'source-over';
+    } else if (arena.id === 'vietnam_alley_street') {
+      // Hẻm Khu Phố Việt Nam: warm golden afternoon sunbeams + flock of animated birds soaring across the open sky
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const sunPulse = 0.08 + Math.sin(globalTime * 0.7) * 0.025;
+      const sunGrad = ctx.createLinearGradient(ox + drawW * 0.28, oy, ox + drawW * 0.62, oy + drawH * 0.58);
+      sunGrad.addColorStop(0, `rgba(255, 224, 150, ${sunPulse * 1.4})`);
+      sunGrad.addColorStop(0.55, `rgba(255, 198, 120, ${sunPulse * 0.65})`);
+      sunGrad.addColorStop(1, 'rgba(255, 180, 100, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.moveTo(ox + drawW * 0.22, oy);
+      ctx.lineTo(ox + drawW * 0.68, oy);
+      ctx.lineTo(ox + drawW * 0.80, oy + drawH * 0.64);
+      ctx.lineTo(ox + drawW * 0.16, oy + drawH * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Animated flocks of birds soaring smoothly across the golden afternoon sky gap (below HUD HP bars)
+      const birdFlock = [
+        // Foreground trio gliding left-to-right across the open golden sky
+        { rx0: 0.18, ry0: 0.175, speed: 0.036, scale: 1.12, flapRate: 6.2, phase: 0.0, dir: 1, span: 0.74 },
+        { rx0: 0.145, ry0: 0.198, speed: 0.036, scale: 0.96, flapRate: 6.5, phase: 1.4, dir: 1, span: 0.74 },
+        { rx0: 0.12, ry0: 0.155, speed: 0.036, scale: 0.88, flapRate: 6.0, phase: 2.8, dir: 1, span: 0.74 },
+        // Distant pair drifting gently right-to-left over the clouds
+        { rx0: 0.68, ry0: 0.142, speed: 0.025, scale: 0.74, flapRate: 5.4, phase: 0.7, dir: -1, span: 0.66 },
+        { rx0: 0.73, ry0: 0.162, speed: 0.025, scale: 0.64, flapRate: 5.7, phase: 2.1, dir: -1, span: 0.66 },
+        // Mid-distance solitary swallow sweeping above the rooftops
+        { rx0: 0.36, ry0: 0.222, speed: 0.044, scale: 0.82, flapRate: 7.2, phase: 3.9, dir: 1, span: 0.78 },
+      ];
+
+      // Clip birds cleanly to the open upper sky wedge so they pass naturally behind tall buildings on the far edges
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox + drawW * 0.21, oy + drawH * 0.09, drawW * 0.59, drawH * 0.23);
+      ctx.clip();
+
+      for (const b of birdFlock) {
+        const u = ((globalTime * b.speed + b.rx0) % b.span) / b.span; // 0..1 loop across sky
+        const rx = b.dir > 0 ? 0.18 + u * b.span : 0.84 - u * b.span;
+        const glideWave = Math.sin(globalTime * 1.3 + b.phase) * 0.014;
+        const bx = ox + drawW * rx;
+        const by = oy + drawH * (b.ry0 + glideWave);
+        const fadeEdge = Math.min(1, u * 7, (1 - u) * 7);
+        const wingAngle = Math.sin(globalTime * b.flapRate + b.phase);
+        const spanPx = 15 * b.scale;
+        const wingLift = wingAngle * 8.5 * b.scale;
+
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.scale(b.dir, 1);
+        ctx.globalAlpha = Math.max(0, fadeEdge * 0.88);
+
+        // Warm backlit silhouette with crisp dark-brown body + curved flapping wings
+        ctx.strokeStyle = '#3b2822';
+        ctx.lineWidth = Math.max(1.8, 2.5 * b.scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        // Far wing (slightly behind)
+        ctx.moveTo(1 * b.scale, -1 * b.scale);
+        ctx.quadraticCurveTo(-spanPx * 0.35, -wingLift * 1.15 - 3 * b.scale, -spanPx * 0.92, -wingLift * 0.85);
+        // Near wing
+        ctx.moveTo(2 * b.scale, 0);
+        ctx.quadraticCurveTo(spanPx * 0.22, -wingLift - 2 * b.scale, spanPx * 0.95, -wingLift * 0.65);
+        ctx.stroke();
+
+        // Slim tapered bird torso & tail
+        ctx.fillStyle = '#3b2822';
+        ctx.beginPath();
+        ctx.ellipse(0, 0.5 * b.scale, 4.6 * b.scale, 1.8 * b.scale, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle golden afternoon rim highlight along upper wing edge
+        ctx.strokeStyle = 'rgba(255, 226, 158, 0.55)';
+        ctx.lineWidth = Math.max(0.8, 1.0 * b.scale);
+        ctx.beginPath();
+        ctx.moveTo(2 * b.scale, -1.2 * b.scale);
+        ctx.quadraticCurveTo(spanPx * 0.25, -wingLift - 3.2 * b.scale, spanPx * 0.85, -wingLift * 0.68 - 1);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (arena.id === 'saigon_yacht_deck') {
+      // Boong Tàu Du Thuyền Quận 1 (View Cầu Ba Son):
+      // 1. Shimmering neon Saigon River water reflections (between skyline shoreline y=0.618 & yacht handrail y=0.680)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const waterTop = oy + drawH * 0.618;
+      const railY = oy + drawH * 0.678;
+      const riverBands = [
+        { rx: 0.34, rw: 0.08, col: '#ffbe66', speed: 2.1, phase: 0.0 },
+        { rx: 0.45, rw: 0.09, col: '#b87cff', speed: 2.5, phase: 1.3 },
+        { rx: 0.56, rw: 0.08, col: '#56e8ff', speed: 1.9, phase: 2.6 },
+        { rx: 0.66, rw: 0.10, col: '#ffe8a8', speed: 2.3, phase: 4.1 },
+        { rx: 0.77, rw: 0.07, col: '#ff66c4', speed: 2.7, phase: 5.2 },
+      ];
+      for (const rb of riverBands) {
+        const bx = ox + drawW * rb.rx;
+        for (let r = 0; r < 4; r++) {
+          const ry = waterTop + (r + 0.5) * ((railY - waterTop) / 4.2);
+          const shimmer = 0.14 + 0.12 * Math.sin(globalTime * rb.speed + rb.phase + r * 1.4);
+          const shiftX = Math.sin(globalTime * 1.8 + r * 1.9 + rb.phase) * 9;
+          const halfW = drawW * rb.rw * (0.42 + r * 0.12);
+          ctx.fillStyle = withAlpha(rb.col, shimmer);
+          ctx.beginPath();
+          ctx.ellipse(bx + shiftX, ry, halfW, 2.2 + r * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // 2. Animated Dolphins leaping smoothly out of the Saigon River at moderate frequency (every ~6.4s)
+      // Clipped strictly above the yacht's wooden handrail (y <= railY) so they jump naturally in the river behind the deck!
+      const cycleDur = 6.4;
+      const leapDur = 1.85;
+      const cycleIdx = Math.floor(globalTime / cycleDur);
+      const localT = globalTime % cycleDur;
+
+      if (localT < leapDur + 0.65) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ox + drawW * 0.16, oy + drawH * 0.34, drawW * 0.70, railY - (oy + drawH * 0.34));
+        ctx.clip();
+
+        const isLeftSpot = cycleIdx % 2 === 1;
+        const hasTwin = cycleIdx % 3 === 2;
+        const waterY = oy + drawH * 0.664;
+        const jumpSpecs = [
+          {
+            delay: 0.0,
+            startRx: isLeftSpot ? 0.45 : 0.51,
+            endRx: isLeftSpot ? 0.29 : 0.67,
+            peakH: drawH * 0.092,
+            scale: 1.0,
+          },
+          ...(hasTwin
+            ? [
+                {
+                  delay: 0.28,
+                  startRx: isLeftSpot ? 0.48 : 0.48,
+                  endRx: isLeftSpot ? 0.34 : 0.62,
+                  peakH: drawH * 0.074,
+                  scale: 0.82,
+                },
+              ]
+            : []),
+        ];
+
+        for (const js of jumpSpecs) {
+          const dt = localT - js.delay;
+          if (dt < 0 || dt > leapDur + 0.35) continue;
+
+          const p = Math.min(1, dt / leapDur);
+          const startX = ox + drawW * js.startRx;
+          const endX = ox + drawW * js.endRx;
+          const dir = endX >= startX ? 1 : -1;
+
+          // Expanding white river ripple + foam spray on breach (p ~ 0..0.32) & re-entry (p ~ 0.82..1.18)
+          const drawSplash = (sx: number, phase: number, sScale: number) => {
+            if (phase < 0 || phase > 1) return;
+            const alpha = (1 - phase) * 0.88;
+            ctx.save();
+            // Horizontal river ripple rings
+            ctx.strokeStyle = `rgba(215, 244, 255, ${alpha * 0.78})`;
+            ctx.lineWidth = 2.0 * sScale;
+            ctx.beginPath();
+            ctx.ellipse(sx, waterY, (14 + phase * 42) * sScale, (3.2 + phase * 6.5) * sScale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Arcing water spray droplets
+            ctx.fillStyle = `rgba(235, 249, 255, ${alpha})`;
+            for (let d = 0; d < 9; d++) {
+              const frac = (d / 8) * 2 - 1;
+              const dropX = sx + frac * (10 + phase * 34) * sScale;
+              const peakDropY = (14 + (1 - Math.abs(frac)) * 22) * sScale;
+              const dropY = waterY - Math.sin(phase * Math.PI) * peakDropY;
+              const dropR = Math.max(1.0, (2.8 - phase * 1.6) * sScale);
+              ctx.beginPath();
+              ctx.arc(dropX, dropY, dropR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          };
+
+          // Breach splash at launch
+          drawSplash(startX, dt / 0.55, js.scale);
+          // Re-entry splash as dolphin dives cleanly nose-first back into Saigon River
+          if (dt > leapDur * 0.82) {
+            drawSplash(endX, (dt - leapDur * 0.82) / 0.55, js.scale * 1.05);
+          }
+
+          // Render sleek leaping anime dolphin body along smooth parabolic arc
+          if (dt <= leapDur) {
+            const dx = startX + (endX - startX) * p;
+            // Smooth parabolic arch: starts slightly below waterY, peaks at waterY - peakH, dives cleanly below waterY
+            const arch = 4 * p * (1 - p);
+            const dy = waterY + 14 * js.scale - arch * (js.peakH + 14 * js.scale);
+            // Tangent velocity angle so snout leads upward on breach and dives downward cleanly!
+            const vx = (endX - startX) / leapDur;
+            const vy = -(4 * (1 - 2 * p)) * (js.peakH + 14 * js.scale) / leapDur;
+            const angle = Math.atan2(vy, Math.abs(vx));
+            const s = js.scale;
+
+            ctx.save();
+            ctx.translate(dx, dy);
+            ctx.scale(dir, 1);
+            ctx.rotate(angle);
+
+            // Subtle moonlight rim halo around leaping dolphin
+            ctx.shadowColor = 'rgba(130, 225, 255, 0.55)';
+            ctx.shadowBlur = 10;
+
+            // Main sleek arched dolphin silhouette (blue-slate back with crisp anime ink outline)
+            const bodyGrad = ctx.createLinearGradient(0, -14 * s, 0, 11 * s);
+            bodyGrad.addColorStop(0, '#4a7ca8');
+            bodyGrad.addColorStop(0.52, '#79afd6');
+            bodyGrad.addColorStop(1, '#e2f4ff');
+            ctx.fillStyle = bodyGrad;
+            ctx.strokeStyle = 'rgba(16, 36, 62, 0.78)';
+            ctx.lineWidth = 1.4 * s;
+            ctx.beginPath();
+            // Snout (right, +x) curving smoothly over arched back to slender tail peduncle (left, -x)
+            ctx.moveTo(30 * s, 1 * s);
+            ctx.quadraticCurveTo(22 * s, -4 * s, 14 * s, -9 * s);
+            ctx.quadraticCurveTo(-2 * s, -15 * s, -20 * s, -5 * s);
+            ctx.quadraticCurveTo(-28 * s, 0, -34 * s, 4 * s);
+            // Lower belly contour curving smoothly back to snout
+            ctx.quadraticCurveTo(-20 * s, 6 * s, -6 * s, 7 * s);
+            ctx.quadraticCurveTo(10 * s, 8 * s, 22 * s, 5 * s);
+            ctx.quadraticCurveTo(28 * s, 4 * s, 30 * s, 1 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Distinct curved dorsal fin on back
+            ctx.fillStyle = '#3d668c';
+            ctx.beginPath();
+            ctx.moveTo(3 * s, -10 * s);
+            ctx.quadraticCurveTo(-5 * s, -22 * s, -11 * s, -19 * s);
+            ctx.quadraticCurveTo(-6 * s, -12 * s, -8 * s, -8 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Forked horizontal tail fluke with gentle swimming flex
+            const tailWag = Math.sin(p * Math.PI * 3.5) * 3 * s;
+            ctx.fillStyle = '#47749c';
+            ctx.beginPath();
+            ctx.moveTo(-31 * s, 3 * s);
+            ctx.quadraticCurveTo(-39 * s, -6 * s + tailWag, -43 * s, -4 * s + tailWag);
+            ctx.quadraticCurveTo(-37 * s, 3 * s + tailWag * 0.5, -34 * s, 5 * s);
+            ctx.quadraticCurveTo(-41 * s, 10 * s + tailWag, -38 * s, 14 * s + tailWag);
+            ctx.quadraticCurveTo(-32 * s, 8 * s, -29 * s, 4 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Side pectoral fin
+            ctx.fillStyle = '#3e6a92';
+            ctx.beginPath();
+            ctx.moveTo(7 * s, 5 * s);
+            ctx.quadraticCurveTo(1 * s, 14 * s, -5 * s, 13 * s);
+            ctx.quadraticCurveTo(-1 * s, 7 * s, 1 * s, 5 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Moonlight glossy highlight strip along dorsal curve
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(235, 250, 255, 0.78)';
+            ctx.lineWidth = 1.6 * s;
+            ctx.beginPath();
+            ctx.moveTo(18 * s, -5 * s);
+            ctx.quadraticCurveTo(2 * s, -11 * s, -16 * s, -4 * s);
+            ctx.stroke();
+
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 3. Warm pulsing glow on the yacht deck floor lanterns & upper right deck lantern
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const deckGlow = 0.22 + Math.sin(globalTime * 4.2) * 0.04;
+      const yachtLamps = [
+        [ox + drawW * 0.235, oy + drawH * 0.785, 42],
+        [ox + drawW * 0.385, oy + drawH * 0.785, 42],
+        [ox + drawW * 0.617, oy + drawH * 0.785, 42],
+        [ox + drawW * 0.922, oy + drawH * 0.765, 48],
+        [ox + drawW * 0.870, oy + drawH * 0.275, 58],
+      ];
+      for (const [lx, ly, lr] of yachtLamps) {
+        const lg = ctx.createRadialGradient(lx, ly, 3, lx, ly, lr);
+        lg.addColorStop(0, `rgba(255, 228, 148, ${deckGlow * 1.4})`);
+        lg.addColorStop(0.5, `rgba(255, 185, 85, ${deckGlow * 0.55})`);
+        lg.addColorStop(1, 'rgba(255, 160, 50, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
 
@@ -669,11 +1002,13 @@ export class ArenaRenderer {
       } else if (
         arena.particleType === 'fire_embers' ||
         arena.particleType === 'forest_fireflies' ||
-        arena.particleType === 'castle_fireworks'
+        arena.particleType === 'castle_fireworks' ||
+        arena.particleType === 'alley_birds' ||
+        arena.particleType === 'yacht_dolphins'
       ) {
         ctx.globalCompositeOperation = 'lighter';
         const pulse =
-          arena.particleType === 'forest_fireflies'
+          arena.particleType === 'forest_fireflies' || arena.particleType === 'yacht_dolphins'
             ? 0.55 + 0.45 * Math.sin(globalTime * 4.5 + p.rot * 3)
             : 1;
         ctx.globalAlpha = p.alpha * pulse;

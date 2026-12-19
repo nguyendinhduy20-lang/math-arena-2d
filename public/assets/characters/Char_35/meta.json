@@ -1,0 +1,12 @@
+{
+  "folder": "Char_35",
+  "sprite": "sprite.png",
+  "portrait": "portrait.png",
+  "width": 768,
+  "height": 519,
+  "pivot": {
+    "x": 0.5,
+    "y": 0.96
+  },
+  "source_type": "uploaded_quadruped_batch4"
+}

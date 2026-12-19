@@ -92,7 +92,9 @@ export type WeaponStyle =
   | 'thunder_bolt'
   | 'psychic_orb'
   | 'divine_ki'
-  | 'majin_candy';
+  | 'majin_candy'
+  | 'claw_slash'
+  | 'fang_bite';
 
 export type AnchorSlot = 'handR' | 'handL' | 'mouth' | 'back' | 'orbit' | 'legR';
 
@@ -122,7 +124,9 @@ export interface WeaponAnchorSpec {
     | 'electric'
     | 'psychic'
     | 'divine_ui'
-    | 'majin';
+    | 'majin'
+    | 'claw'
+    | 'fang';
   /** Optional high-resolution extracted 2D weapon PNG path under /assets/weapons/ (tip oriented UP) */
   spritePath?: string;
   /** Grip pivot position from bottom (0.0 = bottom butt, 1.0 = top tip) */
@@ -130,12 +134,13 @@ export interface WeaponAnchorSpec {
 }
 
 export interface CharacterConfig {
-  folder: string; // Char_01 .. Char_34
+  folder: string; // Char_01 .. Char_38
   character_id: string;
   name: string;
   title: string;
   universe: UniverseId;
   isCoreRoster: boolean;
+  isQuadruped?: boolean;
   anchorCount: number;
   weaponDescription: string;
   weaponStyle: WeaponStyle;
@@ -167,7 +172,9 @@ export type ArenaId =
   | 'three_kingdoms_courtyard'
   | 'cosmic_moon_arena'
   | 'enchanted_forest_glade'
-  | 'royal_castle_plaza';
+  | 'royal_castle_plaza'
+  | 'vietnam_alley_street'
+  | 'saigon_yacht_deck';
 
 export interface ArenaConfig {
   id: ArenaId;
@@ -185,8 +192,10 @@ export interface ArenaConfig {
     | 'fire_embers'
     | 'cosmic_stars'
     | 'forest_fireflies'
-    | 'castle_fireworks';
-  bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms' | 'cosmic' | 'forest' | 'castle';
+    | 'castle_fireworks'
+    | 'alley_birds'
+    | 'yacht_dolphins';
+  bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms' | 'cosmic' | 'forest' | 'castle' | 'alley' | 'saigon_yacht';
 }
 
 export type GameMode = 'VS_AI' | 'VS_P2' | 'TRAINING';

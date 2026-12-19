@@ -873,6 +873,114 @@ export const ROSTER: CharacterConfig[] = [
     },
     heightScale: 1.1,
   },
+
+  // =========================================================================
+  // 4 QUADRUPED PET FIGHTERS (Char_35 – Char_38)
+  // =========================================================================
+  {
+    folder: 'Char_35',
+    character_id: 'PET_GINGER_CAT',
+    name: 'Mèo Cam',
+    title: 'Ginger Tabby • Bản Năng Liều Lĩnh',
+    universe: 'BONUS',
+    isCoreRoster: false,
+    isQuadruped: true,
+    anchorCount: 1,
+    weaponDescription: 'Liên Hoàn Cào Nhanh & Móng Vuốt Xé Gió — 1 claw anchor',
+    weaponStyle: 'claw_slash',
+    anchors: [
+      { slot: 'handR', weaponName: 'Móng Vuốt Xé Gió', length: 92, colorPrimary: '#ff8a2b', colorAccent: '#ffe275', auraEffect: 'claw' },
+    ],
+    primaryColor: '#d96b1f',
+    auraColor: '#ff9c38',
+    secondaryAuraColor: '#ffe082',
+    stats: { damageMult: 1.05, reach: 122, speed: 422, defense: 0.96, lightDmg: 39, t1BaseDmg: 155, t2BaseDmg: 285 },
+    skills: {
+      t1Name: 'Móng Vuốt Xé Gió',
+      t1Subtitle: 'LIÊN HOÀN CÀO NHANH • BẢN NĂNG LIỀU LĨNH',
+      t2Name: 'Hổ Con Nổi Giận',
+      t2Subtitle: 'LỘN NHÀO TIẾP ĐẤT • CUỒNG TRẢO CAM',
+    },
+    heightScale: 0.6,
+  },
+  {
+    folder: 'Char_36',
+    character_id: 'PET_BRITISH_CAT',
+    name: 'Mèo Anh Quốc',
+    title: 'British Shorthair • Khí Chất Quý Tộc',
+    universe: 'BONUS',
+    isCoreRoster: false,
+    isQuadruped: true,
+    anchorCount: 1,
+    weaponDescription: 'Tát Móng Nặng Ký & Xù Lông Đỡ Đòn — 1 claw anchor',
+    weaponStyle: 'claw_slash',
+    anchors: [
+      { slot: 'handR', weaponName: 'Tát Móng Quý Tộc', length: 94, colorPrimary: '#6d8399', colorAccent: '#ffd45e', auraEffect: 'claw' },
+    ],
+    primaryColor: '#566b80',
+    auraColor: '#98b4d0',
+    secondaryAuraColor: '#ffd45e',
+    stats: { damageMult: 1.06, reach: 124, speed: 345, defense: 1.1, lightDmg: 43, t1BaseDmg: 162, t2BaseDmg: 292 },
+    skills: {
+      t1Name: 'Cú Húc Bụng Tròn',
+      t1Subtitle: 'TÁT MÓNG NẶNG KÝ • XÙ LÔNG ĐỠ ĐÒN',
+      t2Name: 'Trọng Lực Xám Đè Bẹp',
+      t2Subtitle: 'KHÍ CHẤT QUÝ TỘC • SÓNG CHẤN ĐỘNG',
+    },
+    heightScale: 0.63,
+  },
+  {
+    folder: 'Char_37',
+    character_id: 'PET_NATIVE_DOG',
+    name: 'Chó Cỏ',
+    title: 'Khuyển Bản Địa Việt Nam • Bản Lĩnh Giữ Nhà',
+    universe: 'BONUS',
+    isCoreRoster: false,
+    isQuadruped: true,
+    anchorCount: 1,
+    weaponDescription: 'Đớp Nhanh Chớp Nhoáng & Gầm Gừ Áp Chế — 1 fang anchor',
+    weaponStyle: 'fang_bite',
+    anchors: [
+      { slot: 'handR', weaponName: 'Nanh Vàng Thần Tốc', length: 98, colorPrimary: '#d9912b', colorAccent: '#fff2a6', auraEffect: 'fang' },
+    ],
+    primaryColor: '#c47d24',
+    auraColor: '#f5b84c',
+    secondaryAuraColor: '#fff2b2',
+    stats: { damageMult: 1.04, reach: 128, speed: 410, defense: 1.01, lightDmg: 40, t1BaseDmg: 158, t2BaseDmg: 288 },
+    skills: {
+      t1Name: 'Truy Đuổi Thần Tốc',
+      t1Subtitle: 'ĐỚP NHANH CHỚP NHOÁNG • GẦM GỪ ÁP CHẾ',
+      t2Name: 'Tiếng Sủa Gọi Đàn',
+      t2Subtitle: 'BẢN LĨNH GIỮ NHÀ • SÓNG ÂM BỘC PHÁ',
+    },
+    heightScale: 0.68,
+  },
+  {
+    folder: 'Char_38',
+    character_id: 'PET_SHIBA_INU',
+    name: 'Chó Shiba Inu',
+    title: 'Shiba Inu • Bướng Bỉnh Bất Khuất',
+    universe: 'BONUS',
+    isCoreRoster: false,
+    isQuadruped: true,
+    anchorCount: 1,
+    weaponDescription: 'Song Nanh Xuất Kích & Đuôi Xoáy — 1 fang anchor',
+    weaponStyle: 'fang_bite',
+    anchors: [
+      { slot: 'handR', weaponName: 'Song Nanh Khuyển Thần', length: 98, colorPrimary: '#e36b2c', colorAccent: '#fff0c4', auraEffect: 'fang' },
+    ],
+    primaryColor: '#cf6125',
+    auraColor: '#ff8a3d',
+    secondaryAuraColor: '#fff4d4',
+    stats: { damageMult: 1.07, reach: 126, speed: 416, defense: 1.0, lightDmg: 41, t1BaseDmg: 160, t2BaseDmg: 295 },
+    skills: {
+      t1Name: 'Xung Kích Đuôi Xoáy',
+      t1Subtitle: 'SONG NANH XUẤT KÍCH • LÁCH THÂN PHẢN CẮN',
+      t2Name: 'Cuồng Phong Khuyển Thần',
+      t2Subtitle: 'BƯỚNG BỈNH BẤT KHUẤT • LỐC XOÁY HOÀNG KIM',
+    },
+    heightScale: 0.68,
+  },
 ];
 
 export const ROSTER_MAP: Record<string, CharacterConfig> = ROSTER.reduce((acc, c) => {
@@ -896,10 +1004,10 @@ export function getWeaponSpriteUrl(spritePath: string): string {
 }
 
 export const UNIVERSE_LABELS: Record<string, string> = {
-  ALL: 'Tất Cả (34)',
+  ALL: 'Tất Cả (38)',
   CORE: '20 Tướng Chính',
   ONE_PIECE: 'One Piece',
   NARUTO: 'Naruto',
   THREE_KINGDOMS: 'Tam Quốc',
-  BONUS: 'Mở Rộng (+14)',
+  BONUS: 'Mở Rộng (+18)',
 };

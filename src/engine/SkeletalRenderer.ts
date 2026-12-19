@@ -64,6 +64,13 @@ export class SkeletalRenderer {
   // Per-fighter weapon tip trails
   private trails: [TrailPoint[], TrailPoint[]] = [[], []];
 
+  // Smooth horizontal body-turn interpolation state for quadruped pet fighters
+  private quadVisualFacing: [number, number] = [1, -1];
+  private quadFromFacing: [number, number] = [1, -1];
+  private quadTargetFacing: [number, number] = [1, -1];
+  private quadTurnStartTime: [number, number] = [-10, -10];
+  private quadInitCharId: [string, string] = ['', ''];
+
   constructor() {
     this.initScratch2D();
   }
@@ -168,6 +175,8 @@ export class SkeletalRenderer {
   public clearTrails(): void {
     this.trails[0] = [];
     this.trails[1] = [];
+    this.quadInitCharId = ['', ''];
+    this.quadTurnStartTime = [-10, -10];
   }
 
   public updateTrails(dt: number): void {
@@ -507,12 +516,62 @@ export class SkeletalRenderer {
     const drawX = screenX + pose.rootOffsetX * fighter.facing;
     const drawY = groundY - fighter.y + pose.rootOffsetY;
 
+    // Smooth horizontal body-turn interpolation for quadruped pet fighters (Char_35–Char_38)
+    let renderFacing: number = fighter.facing;
+    let turnHopY = 0;
+    let turnSquashY = 1;
+    if (fighter.config.isQuadruped) {
+      const idx = fighter.playerIndex;
+      // Face movement direction when running/dashing; face opponent cleanly on idle/guard/charge/attack
+      const desiredFacing: 1 | -1 =
+        (fighter.animState === 'WALK' || fighter.animState === 'DASH') && Math.abs(fighter.vx) > 40
+          ? fighter.vx >= 0
+            ? 1
+            : -1
+          : fighter.facing;
+
+      if (
+        this.quadInitCharId[idx] !== fighter.config.character_id ||
+        globalTime < this.quadTurnStartTime[idx]
+      ) {
+        this.quadInitCharId[idx] = fighter.config.character_id;
+        this.quadVisualFacing[idx] = desiredFacing;
+        this.quadFromFacing[idx] = desiredFacing;
+        this.quadTargetFacing[idx] = desiredFacing;
+        this.quadTurnStartTime[idx] = -10;
+      } else if (desiredFacing !== this.quadTargetFacing[idx]) {
+        this.quadFromFacing[idx] = this.quadVisualFacing[idx];
+        this.quadTargetFacing[idx] = desiredFacing;
+        this.quadTurnStartTime[idx] = globalTime;
+      }
+
+      const TURN_DUR = 0.22;
+      const elapsed = globalTime - this.quadTurnStartTime[idx];
+      if (elapsed >= 0 && elapsed < TURN_DUR) {
+        const u = elapsed / TURN_DUR;
+        const smooth = u * u * (3 - 2 * u); // cubic ease-in-out
+        const val =
+          this.quadFromFacing[idx] +
+          (this.quadTargetFacing[idx] - this.quadFromFacing[idx]) * smooth;
+        this.quadVisualFacing[idx] = val;
+        // Clamp away from 0 so the sprite flips smoothly without a zero-width flicker frame
+        renderFacing = Math.abs(val) < 0.14 ? (val >= 0 ? 0.14 : -0.14) : val;
+        const arc = Math.sin(u * Math.PI);
+        turnHopY = -arc * 14;
+        turnSquashY = 1 + arc * 0.08;
+      } else {
+        this.quadVisualFacing[idx] = this.quadTargetFacing[idx];
+        renderFacing = this.quadVisualFacing[idx];
+      }
+    }
+
     // 1. Dynamic Ground Contact Shadow
     const airFactor = Math.max(0.35, 1 - fighter.y / 380);
+    const shadowHalfW = (fighter.config.isQuadruped ? 82 : 62) * airFactor;
     ctx.save();
     ctx.fillStyle = 'rgba(10, 8, 6, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(screenX, groundY + 4, 62 * airFactor, 14 * airFactor, 0, 0, Math.PI * 2);
+    ctx.ellipse(screenX, groundY + 4, shadowHalfW, 14 * airFactor, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -550,8 +609,8 @@ export class SkeletalRenderer {
 
     // 5. High-Res Character Body (100% Native Canvas 2D with dynamic lean/shear/squash + hit-flash/aura tint)
     ctx.save();
-    ctx.translate(drawX, drawY);
-    ctx.scale(fighter.facing * pose.squashX, pose.squashY);
+    ctx.translate(drawX, drawY + turnHopY);
+    ctx.scale(renderFacing * pose.squashX, pose.squashY * turnSquashY);
     ctx.rotate(pose.rootRot);
 
     // Subtle upper-body lean shear driven by torso bone rotation during dashes, slashes & staggers
@@ -1069,6 +1128,71 @@ export class SkeletalRenderer {
     ctx.lineCap = 'round';
 
     switch (style) {
+      case 'claw_slash': {
+        // Three gleaming parallel claw slash arcs for feline fighters (Mèo Cam / Mèo Anh Quốc)
+        if (!active) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rLen = Math.max(46, len);
+        for (const offsetY of [-16, 0, 16]) {
+          ctx.strokeStyle = withAlpha(anchor.colorAccent, 0.85);
+          ctx.lineWidth = 6.5;
+          ctx.beginPath();
+          ctx.moveTo(-4, offsetY * 0.55);
+          ctx.quadraticCurveTo(rLen * 0.52, offsetY - 9, rLen * 1.05, offsetY * 1.15);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(0, offsetY * 0.55);
+          ctx.quadraticCurveTo(rLen * 0.52, offsetY - 9, rLen * 1.02, offsetY * 1.12);
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+
+      case 'fang_bite': {
+        // Snapping glowing twin fang jaws for canine fighters (Chó Cỏ / Chó Shiba Inu)
+        if (!active) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rLen = Math.max(44, len);
+        const snap = 0.65 + 0.35 * Math.abs(Math.sin(t * 22));
+        const jawOpen = 18 * snap;
+
+        // Upper & lower energy fangs
+        for (const sgn of [-1, 1]) {
+          ctx.fillStyle = withAlpha(anchor.colorAccent, 0.85);
+          ctx.beginPath();
+          ctx.moveTo(4, sgn * jawOpen);
+          ctx.quadraticCurveTo(rLen * 0.5, sgn * (jawOpen + 11), rLen * 0.95, sgn * 3);
+          ctx.lineTo(rLen * 0.56, sgn * (jawOpen * 0.35));
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(8, sgn * jawOpen);
+          ctx.lineTo(rLen * 0.92, sgn * 3);
+          ctx.stroke();
+        }
+
+        // Bite impact flash core
+        const grad = ctx.createRadialGradient(rLen * 0.62, 0, 2, rLen * 0.62, 0, 26);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.5, withAlpha(anchor.colorAccent, 0.72));
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(rLen * 0.62, 0, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
       case 'haki_fists':
       case 'eight_gates':
       case 'thunder_bolt':
@@ -1304,6 +1428,25 @@ export class SkeletalRenderer {
       for (let k = 1; k <= 6; k++) {
         ctx.lineTo((k / 6) * len, Math.sin(t * 16 + k * 1.2) * 8);
       }
+      ctx.stroke();
+    } else if (anchor.auraEffect === 'claw') {
+      // Triple feline claw gleam trails
+      for (const oy of [-9, 0, 9]) {
+        ctx.strokeStyle = withAlpha(anchor.colorAccent, active ? 0.88 : 0.42);
+        ctx.lineWidth = active ? 4.2 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(4, oy);
+        ctx.lineTo(len * 0.98, oy * 1.15);
+        ctx.stroke();
+      }
+    } else if (anchor.auraEffect === 'fang') {
+      // Converging canine fang energy sparks
+      ctx.strokeStyle = withAlpha(anchor.colorAccent, active ? 0.88 : 0.42);
+      ctx.lineWidth = active ? 5.2 : 2.6;
+      ctx.beginPath();
+      ctx.moveTo(4, -10);
+      ctx.lineTo(len * 0.95, 0);
+      ctx.lineTo(4, 10);
       ctx.stroke();
     } else if (anchor.auraEffect === 'haki' || anchor.auraEffect === 'amaterasu' || anchor.auraEffect === 'shadow') {
       // Haki black-crimson/purple edge aura + lightning sparks
