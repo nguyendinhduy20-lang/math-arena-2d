@@ -178,6 +178,15 @@ export class OnlineClient {
   private callbacks: OnlineClientCallbacks;
   private customServerUrl: string | null = null;
 
+  // Transparent session-resume & auto-reconnect state (survives Cloud Run rollovers & mobile Wi-Fi/4G blips)
+  private activeRoomCode: string | null = null;
+  private activeResumeToken: string | null = null;
+  private intentionalDisconnect = false;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempt = 0;
+  private reconnecting = false;
+  private pendingOutbox: string[] = [];
+
   public status: 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' = 'DISCONNECTED';
   public transportMode: TransportMode = 'NONE';
   public rttMs = 0;
@@ -202,6 +211,20 @@ export class OnlineClient {
           }
         }
       });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (
+            document.visibilityState === 'visible' &&
+            !this.intentionalDisconnect &&
+            this.activeRoomCode &&
+            this.activeResumeToken &&
+            this.status !== 'CONNECTED' &&
+            !this.reconnecting
+          ) {
+            this.scheduleAutoReconnect(true);
+          }
+        });
+      }
     }
   }
 
@@ -307,15 +330,22 @@ export class OnlineClient {
       return this.connectPromise;
     }
 
-    const promise = this.establishConnection(customUrl).finally(() => {
+    const promise = this.establishConnection(customUrl, false).finally(() => {
       this.connectPromise = null;
     });
     this.connectPromise = promise;
     return promise;
   }
 
-  private async establishConnection(customUrl?: string): Promise<void> {
-    this.disconnect(false);
+  private async establishConnection(customUrl?: string, preserveRoom = false): Promise<void> {
+    this.stopReconnectLoop();
+    this.closeTransportsOnly(!preserveRoom);
+    this.intentionalDisconnect = false;
+    if (!preserveRoom) {
+      this.activeRoomCode = null;
+      this.activeResumeToken = null;
+      this.pendingOutbox = [];
+    }
     this.setStatus('CONNECTING');
 
     const baseHttpUrl = this.getBaseHttpUrl();
@@ -335,6 +365,8 @@ export class OnlineClient {
         const wsOk = await this.tryWebSocket(wsUrl);
         if (wsOk) {
           this.transportMode = 'WS';
+          this.reconnectAttempt = 0;
+          this.reconnecting = false;
           this.setStatus('CONNECTED');
           this.startPingLoop();
           return;
@@ -345,6 +377,8 @@ export class OnlineClient {
       if (!customUrl) {
         const httpOk = await this.tryHttpTransport();
         if (httpOk) {
+          this.reconnectAttempt = 0;
+          this.reconnecting = false;
           this.setStatus('CONNECTED');
           this.startPingLoop();
           return;
@@ -355,12 +389,74 @@ export class OnlineClient {
     }
 
     this.transportMode = 'NONE';
-    this.setStatus('DISCONNECTED');
+    if (!preserveRoom) {
+      this.setStatus('DISCONNECTED');
+    }
     throw new Error(
       baseHttpUrl
         ? `Không thể kết nối máy chủ Online (${baseHttpUrl}). Hãy kiểm tra máy chủ đang chạy hoặc thử địa chỉ khác.`
         : 'Không thể kết nối máy chủ Online (vui lòng nhập địa chỉ máy chủ hoặc bấm "Kết nối lại").'
     );
+  }
+
+  private scheduleAutoReconnect(immediate = false): void {
+    if (this.intentionalDisconnect || !this.activeRoomCode || !this.activeResumeToken) {
+      this.reconnecting = false;
+      this.setStatus('DISCONNECTED');
+      return;
+    }
+
+    const MAX_ATTEMPTS = 10;
+    if (this.reconnectAttempt >= MAX_ATTEMPTS) {
+      this.reconnecting = false;
+      this.setStatus('DISCONNECTED');
+      this.callbacks.onError?.('Mất kết nối máy chủ quá lâu. Bấm "Kết nối lại" để vào lại trận.');
+      return;
+    }
+
+    this.reconnecting = true;
+    this.setStatus('CONNECTING');
+    this.stopReconnectLoop();
+
+    const delays = [350, 700, 1200, 1800, 2200];
+    const delayMs = immediate
+      ? 50
+      : delays[Math.min(this.reconnectAttempt, delays.length - 1)];
+    this.reconnectAttempt += 1;
+
+    this.reconnectTimer = window.setTimeout(async () => {
+      this.reconnectTimer = null;
+      if (this.intentionalDisconnect || !this.activeRoomCode || !this.activeResumeToken) {
+        this.reconnecting = false;
+        return;
+      }
+      try {
+        await this.establishConnection(undefined, true);
+        // Reconnected cleanly — immediately claim our seat back & flush queued actions!
+        if (this.activeRoomCode && this.activeResumeToken) {
+          this.sendRaw(
+            JSON.stringify({
+              type: 'REJOIN_ROOM',
+              roomCode: this.activeRoomCode,
+              resumeToken: this.activeResumeToken,
+            })
+          );
+          const queued = this.pendingOutbox.splice(0, this.pendingOutbox.length);
+          for (const raw of queued) {
+            this.sendRaw(raw);
+          }
+        }
+      } catch {
+        this.scheduleAutoReconnect(false);
+      }
+    }, delayMs);
+  }
+
+  private stopReconnectLoop(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
   }
 
   private tryWebSocket(url: string): Promise<boolean> {
@@ -417,7 +513,11 @@ export class OnlineClient {
             this.ws = null;
             this.stopPingLoop();
             this.transportMode = 'NONE';
-            this.setStatus('DISCONNECTED');
+            if (!this.intentionalDisconnect && this.activeRoomCode && this.activeResumeToken) {
+              this.scheduleAutoReconnect(false);
+            } else {
+              this.setStatus('DISCONNECTED');
+            }
           }
         };
       } catch {
@@ -526,7 +626,15 @@ export class OnlineClient {
         );
         if (!res.ok) {
           if (res.status === 404) {
-            this.disconnect(true);
+            this.stopHttpPollLoop();
+            this.stopPingLoop();
+            this.httpCid = null;
+            this.transportMode = 'NONE';
+            if (!this.intentionalDisconnect && this.activeRoomCode && this.activeResumeToken) {
+              this.scheduleAutoReconnect(false);
+            } else {
+              this.setStatus('DISCONNECTED');
+            }
           }
           return;
         }
@@ -556,7 +664,7 @@ export class OnlineClient {
     this.pollInFlight = false;
   }
 
-  public disconnect(notify = true): void {
+  private closeTransportsOnly(sendLeaveRoom: boolean): void {
     this.stopPingLoop();
     this.stopHttpPollLoop();
 
@@ -564,7 +672,7 @@ export class OnlineClient {
       const ws = this.ws;
       this.ws = null;
       try {
-        if (ws.readyState === WebSocket.OPEN) {
+        if (sendLeaveRoom && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'LEAVE_ROOM' }));
         }
         ws.close();
@@ -585,20 +693,44 @@ export class OnlineClient {
     if (this.httpCid) {
       const cid = this.httpCid;
       this.httpCid = null;
-      fetch(this.resolveApiUrl(`./api/disconnect?cid=${encodeURIComponent(cid)}`), {
-        method: 'POST',
-        keepalive: true,
-        credentials: this.getFetchCredentialsMode(),
-      }).catch(() => {});
+      if (sendLeaveRoom) {
+        fetch(this.resolveApiUrl(`./api/disconnect?cid=${encodeURIComponent(cid)}`), {
+          method: 'POST',
+          keepalive: true,
+          credentials: this.getFetchCredentialsMode(),
+        }).catch(() => {});
+      }
     }
 
     this.transportMode = 'NONE';
+  }
+
+  public disconnect(notify = true): void {
+    this.intentionalDisconnect = true;
+    this.reconnecting = false;
+    this.reconnectAttempt = 0;
+    this.stopReconnectLoop();
+    this.activeRoomCode = null;
+    this.activeResumeToken = null;
+    this.pendingOutbox = [];
+
+    this.closeTransportsOnly(true);
+
     if (notify) this.setStatus('DISCONNECTED');
     else this.status = 'DISCONNECTED';
   }
 
   public send(msg: ClientMessage): void {
-    this.sendRaw(JSON.stringify(msg));
+    const raw = JSON.stringify(msg);
+    if (this.status !== 'CONNECTED') {
+      if (this.reconnecting && msg.type !== 'PING') {
+        if (this.pendingOutbox.length < 6) {
+          this.pendingOutbox.push(raw);
+        }
+      }
+      return;
+    }
+    this.sendRaw(raw);
   }
 
   private sendRaw(payload: string): void {
@@ -662,6 +794,11 @@ export class OnlineClient {
   }
 
   public leaveRoom(): void {
+    this.activeRoomCode = null;
+    this.activeResumeToken = null;
+    this.reconnecting = false;
+    this.stopReconnectLoop();
+    this.pendingOutbox = [];
     this.send({ type: 'LEAVE_ROOM' });
   }
 
@@ -704,6 +841,10 @@ export class OnlineClient {
         break;
       }
       case 'ROOM_STATE':
+        this.activeRoomCode = msg.payload.roomCode;
+        if (msg.payload.resumeToken) {
+          this.activeResumeToken = msg.payload.resumeToken;
+        }
         this.callbacks.onRoomState?.(msg.payload);
         break;
       case 'MATCH_START':
@@ -725,6 +866,12 @@ export class OnlineClient {
         this.callbacks.onOpponentDisconnected?.(msg.message);
         break;
       case 'ERROR':
+        if (msg.code === 'ROOM_EXPIRED' || msg.code === 'REJOIN_DENIED') {
+          this.activeRoomCode = null;
+          this.activeResumeToken = null;
+          this.reconnecting = false;
+          this.stopReconnectLoop();
+        }
         this.callbacks.onError?.(msg.message);
         break;
     }

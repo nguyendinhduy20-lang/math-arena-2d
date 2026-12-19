@@ -89,8 +89,8 @@ describe('Online PvP WebSocket Server & Authoritative GameRoom', () => {
   let closeServer: (() => Promise<void>) | null = null;
   const openClients: TestClient[] = [];
 
-  async function bootServer(): Promise<string> {
-    const { server, wss } = createGameServer();
+  async function bootServer(reconnectGraceMs = 350): Promise<string> {
+    const { server, wss } = createGameServer({ reconnectGraceMs });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address() as AddressInfo;
     closeServer = async () => {
@@ -329,5 +329,63 @@ describe('Online PvP WebSocket Server & Authoritative GameRoom', () => {
     await fetch(`${httpBase}/api/disconnect?cid=${encodeURIComponent(cid)}`, { method: 'POST' });
     const dc = await p1.waitFor('OPPONENT_DISCONNECTED');
     expect(dc.message).toContain('HTTP_Guest');
+  }, 10000);
+
+  it('survives unexpected WebSocket drop mid-BO3 match via REJOIN_ROOM grace window without kicking opponent', async () => {
+    const wsUrl = await bootServer(5000);
+    const p1 = await createTestClient(wsUrl);
+    const p2 = await createTestClient(wsUrl);
+    openClients.push(p1, p2);
+
+    p1.send({
+      type: 'CREATE_ROOM',
+      playerName: 'Bo3Host',
+      charId: 'PET_GINGER_CAT',
+      arenaId: 'saigon_yacht_deck',
+      roundsToWin: 2,
+    });
+    const r1 = await p1.waitFor('ROOM_STATE');
+    expect(r1.payload.resumeToken).toBeTruthy();
+
+    p2.send({
+      type: 'JOIN_ROOM',
+      roomCode: r1.payload.roomCode,
+      playerName: 'Bo3Guest',
+      charId: 'PET_SHIBA_INU',
+    });
+    const r2 = await p2.waitFor('ROOM_STATE');
+    expect(r2.payload.resumeToken).toBeTruthy();
+
+    p1.send({ type: 'UPDATE_LOADOUT', ready: true });
+    p2.send({ type: 'UPDATE_LOADOUT', ready: true });
+    await Promise.all([p1.waitFor('MATCH_START'), p2.waitFor('MATCH_START')]);
+
+    // Simulate sudden Cloud Run 300s / mobile Wi-Fi drop on P1 mid-BO3 match!
+    await p1.close();
+    await new Promise((r) => setTimeout(r, 150));
+
+    // Opponent P2 must NOT be kicked out during the grace window
+    const prematureDc = p2.inbox.find((m) => m.type === 'OPPONENT_DISCONNECTED');
+    expect(prematureDc).toBeUndefined();
+
+    // P1 opens a fresh WebSocket and sends REJOIN_ROOM using its resumeToken
+    const p1Rejoined = await createTestClient(wsUrl);
+    openClients.push(p1Rejoined);
+    p1Rejoined.send({
+      type: 'REJOIN_ROOM',
+      roomCode: r1.payload.roomCode,
+      resumeToken: r1.payload.resumeToken!,
+    });
+
+    const resumedRoom = await p1Rejoined.waitFor('ROOM_STATE');
+    expect(resumedRoom.payload.roomCode).toBe(r1.payload.roomCode);
+    expect(resumedRoom.payload.yourSlot).toBe(0);
+    expect(resumedRoom.payload.status).toBe('PLAYING');
+    expect(resumedRoom.payload.players[0]?.connected).toBe(true);
+
+    // P1 immediately receives fresh live STATE_SNAPSHOT stream again!
+    const resumedSnap = await p1Rejoined.waitFor('STATE_SNAPSHOT');
+    expect(resumedSnap.payload.fighters).toHaveLength(2);
+    expect(p2.inbox.find((m) => m.type === 'OPPONENT_DISCONNECTED')).toBeUndefined();
   }, 10000);
 });

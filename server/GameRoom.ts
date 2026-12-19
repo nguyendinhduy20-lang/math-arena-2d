@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { ARENA_MAP } from '../src/data/arenas';
 import { ROSTER_MAP } from '../src/data/roster';
 import { AIController } from '../src/engine/AIController';
@@ -17,6 +18,9 @@ import type { ClientTransport } from './transport';
 export interface PlayerSeat {
   slot: 0 | 1;
   transport: ClientTransport;
+  resumeToken: string;
+  connected: boolean;
+  disconnectTimer: ReturnType<typeof setTimeout> | null;
   name: string;
   charId: string;
   ready: boolean;
@@ -68,6 +72,9 @@ export class GameRoom {
     this.seats[slot] = {
       slot,
       transport,
+      resumeToken: crypto.randomBytes(12).toString('hex'),
+      connected: true,
+      disconnectTimer: null,
       name: safeName,
       charId: safeChar,
       ready: false,
@@ -76,6 +83,54 @@ export class GameRoom {
 
     this.broadcastRoomState();
     return slot;
+  }
+
+  public findSlotByResumeToken(resumeToken: string): 0 | 1 | null {
+    if (!resumeToken) return null;
+    if (this.seats[0]?.resumeToken === resumeToken) return 0;
+    if (this.seats[1]?.resumeToken === resumeToken) return 1;
+    return null;
+  }
+
+  public markDisconnectedTemporarily(slot: 0 | 1, graceMs: number, onExpire: () => void): void {
+    const seat = this.seats[slot];
+    if (!seat) return;
+    seat.connected = false;
+    if (seat.disconnectTimer) {
+      clearTimeout(seat.disconnectTimer);
+    }
+    seat.disconnectTimer = setTimeout(() => {
+      seat.disconnectTimer = null;
+      if (this.seats[slot] === seat && !seat.connected) {
+        onExpire();
+      }
+    }, graceMs);
+    this.broadcastRoomState();
+  }
+
+  public reattachPlayer(slot: 0 | 1, transport: ClientTransport): boolean {
+    const seat = this.seats[slot];
+    if (!seat) return false;
+    if (seat.disconnectTimer) {
+      clearTimeout(seat.disconnectTimer);
+      seat.disconnectTimer = null;
+    }
+    seat.transport = transport;
+    seat.connected = true;
+    this.broadcastRoomState();
+
+    // Immediately resync live match state & open math prompt so player resumes seamlessly!
+    if (this.status === 'PLAYING' && this.battle) {
+      this.sendSnapshotTo(transport);
+      const s = this.battle.mathSession;
+      if (s && !s.locked) {
+        this.sendTo(transport, {
+          type: 'MATH_PROMPT',
+          payload: this.buildMathPromptPayload(s),
+        });
+      }
+    }
+    return true;
   }
 
   public updateLoadout(
@@ -216,6 +271,26 @@ export class GameRoom {
     }
   }
 
+  private buildMathPromptPayload(session: MathBreakSession): NetMathPromptPayload {
+    return {
+      question_id: session.question.question_id,
+      activePlayerIndex: session.activePlayerIndex,
+      responderIndex: session.responderIndex,
+      isCounterMath: session.isCounterMath,
+      actionKind: session.actionKind,
+      actionLabel: session.actionLabel,
+      tier: session.tier,
+      spCost: session.spCost,
+      timeLimitSec: session.timeLimitSec,
+      fastThresholdSec: session.fastThresholdSec,
+      lockDelaySec: session.lockDelaySec,
+      critDisabled: session.critDisabled,
+      prompt_text: session.question.prompt_text,
+      choices: session.question.choices,
+      elapsedSec: session.elapsedSec,
+    };
+  }
+
   private handleMathStateChange(session: MathBreakSession | null): void {
     if (!session) {
       this.lastPromptId = '';
@@ -227,24 +302,7 @@ export class GameRoom {
       // Broadcast CHEAT-PROOF prompt (strictly strips `correct_key`!)
       if (this.lastPromptId !== session.question.question_id) {
         this.lastPromptId = session.question.question_id;
-        const payload: NetMathPromptPayload = {
-          question_id: session.question.question_id,
-          activePlayerIndex: session.activePlayerIndex,
-          responderIndex: session.responderIndex,
-          isCounterMath: session.isCounterMath,
-          actionKind: session.actionKind,
-          actionLabel: session.actionLabel,
-          tier: session.tier,
-          spCost: session.spCost,
-          timeLimitSec: session.timeLimitSec,
-          fastThresholdSec: session.fastThresholdSec,
-          lockDelaySec: session.lockDelaySec,
-          critDisabled: session.critDisabled,
-          prompt_text: session.question.prompt_text,
-          choices: session.question.choices,
-          elapsedSec: session.elapsedSec,
-        };
-        this.broadcast({ type: 'MATH_PROMPT', payload });
+        this.broadcast({ type: 'MATH_PROMPT', payload: this.buildMathPromptPayload(session) });
       }
     } else if (session.outcome) {
       // Reveal `correct_key` ONLY AFTER locked!
@@ -287,7 +345,21 @@ export class GameRoom {
   }
 
   public handleRematchRequest(slot: 0 | 1): void {
-    if (this.status !== 'FINISHED' || !this.isFull()) return;
+    if (!this.isFull()) return;
+    if (this.status === 'WAITING') {
+      // One player returned to Waiting Room while the other clicked Rematch — mark ready cleanly!
+      const seat = this.seats[slot];
+      if (seat) {
+        seat.ready = true;
+        this.rematchVotes[slot] = true;
+        this.broadcastRoomState();
+        if (this.seats[0]?.ready && this.seats[1]?.ready) {
+          this.startMatch();
+        }
+      }
+      return;
+    }
+    if (this.status !== 'FINISHED') return;
     this.rematchVotes[slot] = true;
     this.broadcastRoomState();
     if (this.rematchVotes[0] && this.rematchVotes[1]) {
@@ -296,8 +368,14 @@ export class GameRoom {
   }
 
   public removePlayer(slot: 0 | 1): void {
+    const leavingSeat = this.seats[slot];
+    if (leavingSeat?.disconnectTimer) {
+      clearTimeout(leavingSeat.disconnectTimer);
+      leavingSeat.disconnectTimer = null;
+    }
+
     const wasPlaying = this.status === 'PLAYING';
-    const leavingName = this.seats[slot]?.name ?? `Người chơi ${slot + 1}`;
+    const leavingName = leavingSeat?.name ?? `Người chơi ${slot + 1}`;
     this.seats[slot] = null;
     this.rematchVotes = [false, false];
 
@@ -336,13 +414,20 @@ export class GameRoom {
     }
   }
 
-  private broadcastSnapshot(): void {
-    if (!this.battle) return;
-    const bm = this.battle;
-    const events = this.pendingEvents;
-    this.pendingEvents = [];
+  public destroy(): void {
+    this.stopLoop();
+    for (const seat of this.seats) {
+      if (seat?.disconnectTimer) {
+        clearTimeout(seat.disconnectTimer);
+        seat.disconnectTimer = null;
+      }
+    }
+  }
 
-    const payload: StateSnapshotPayload = {
+  private buildSnapshotPayload(events: NetBattleEvent[]): StateSnapshotPayload | null {
+    if (!this.battle) return null;
+    const bm = this.battle;
+    return {
       tick: this.tickCount,
       serverTime: Date.now(),
       roundNumber: bm.roundNumber,
@@ -375,8 +460,23 @@ export class GameRoom {
       events,
       mathElapsedSec: bm.mathSession ? bm.mathSession.elapsedSec : null,
     };
+  }
 
-    this.broadcast({ type: 'STATE_SNAPSHOT', payload });
+  private sendSnapshotTo(transport: ClientTransport): void {
+    const payload = this.buildSnapshotPayload([]);
+    if (payload) {
+      this.sendTo(transport, { type: 'STATE_SNAPSHOT', payload });
+    }
+  }
+
+  private broadcastSnapshot(): void {
+    if (!this.battle) return;
+    const events = this.pendingEvents;
+    this.pendingEvents = [];
+    const payload = this.buildSnapshotPayload(events);
+    if (payload) {
+      this.broadcast({ type: 'STATE_SNAPSHOT', payload });
+    }
   }
 
   private serializeFighter(f: FighterRuntime): NetFighterState {
@@ -417,7 +517,7 @@ export class GameRoom {
             name: this.seats[0].name,
             charId: this.seats[0].charId,
             ready: this.seats[0].ready,
-            connected: this.seats[0].transport.isOpen,
+            connected: this.seats[0].connected && this.seats[0].transport.isOpen,
             rttMs: this.seats[0].rttMs,
           }
         : null,
@@ -427,7 +527,7 @@ export class GameRoom {
             name: this.seats[1].name,
             charId: this.seats[1].charId,
             ready: this.seats[1].ready,
-            connected: this.seats[1].transport.isOpen,
+            connected: this.seats[1].connected && this.seats[1].transport.isOpen,
             rttMs: this.seats[1].rttMs,
           }
         : null,
@@ -439,6 +539,7 @@ export class GameRoom {
         roomCode: this.roomCode,
         status: this.status,
         yourSlot: seat.slot,
+        resumeToken: seat.resumeToken,
         arenaId: this.arenaId,
         roundsToWin: this.roundsToWin,
         players,
@@ -451,7 +552,7 @@ export class GameRoom {
   private broadcast(msg: ServerMessage): void {
     const data = JSON.stringify(msg);
     for (const seat of this.seats) {
-      if (seat && seat.transport.isOpen) {
+      if (seat && seat.connected && seat.transport.isOpen) {
         seat.transport.send(data);
       }
     }

@@ -23,6 +23,7 @@ export interface RoomStatePayload {
   roomCode: string;
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
   yourSlot: 0 | 1;
+  resumeToken?: string;
   arenaId: ArenaId;
   roundsToWin: number;
   players: [LobbyPlayerInfo | null, LobbyPlayerInfo | null];
@@ -129,6 +130,7 @@ export interface NetMathResolvedPayload {
 export type ClientMessage =
   | { type: 'CREATE_ROOM'; playerName: string; charId: string; arenaId: ArenaId; roundsToWin: number }
   | { type: 'JOIN_ROOM'; roomCode: string; playerName: string; charId: string }
+  | { type: 'REJOIN_ROOM'; roomCode: string; resumeToken: string }
   | { type: 'QUICK_MATCH'; playerName: string; charId: string; arenaId: ArenaId; roundsToWin: number }
   | { type: 'UPDATE_LOADOUT'; charId?: string; arenaId?: ArenaId; roundsToWin?: number; ready?: boolean }
   | { type: 'MATH_ANSWER'; questionId: string; choiceKey: ChoiceKey }

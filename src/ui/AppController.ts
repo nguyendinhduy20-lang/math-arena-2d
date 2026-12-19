@@ -76,6 +76,11 @@ export class AppController {
   private accumulator = 0;
   private paused = false;
   private ghostHp: [number, number] = [1000, 1000];
+  private lastTrackedHp: [number, number] = [1000, 1000];
+  private lastTrackedRound = 1;
+  private hpBurstTotal: [number, number] = [0, 0];
+  private hpBurstCount: [number, number] = [0, 0];
+  private hpBurstResetAt: [number, number] = [0, 0];
   private renderedMathQuestionId = '';
 
   // Online PvP Runtime (Server-Authoritative WebSocket)
@@ -663,6 +668,7 @@ export class AppController {
     this.paused = false;
     this.renderedMathQuestionId = '';
     this.ghostHp = [1000, 1000];
+    this.resetHpDeltaTrackers();
     this.skeletalRenderer.clearTrails();
 
     const p1Cfg = ROSTER_MAP[this.p1CharId];
@@ -742,10 +748,14 @@ export class AppController {
                 <span class="hud-name-label">${p1Cfg.name}</span>
                 <div class="round-orbs" id="p1-orbs">${orbSlots(this.roundsToWin)}</div>
               </div>
-              <div class="hp-track">
-                <div class="hp-ghost-bar" id="p1-hp-ghost"></div>
-                <div class="hp-fill-bar" id="p1-hp-fill"></div>
-                <div class="hp-num" id="p1-hp-num">1000 / 1000</div>
+              <div class="hp-bar-wrap" id="p1-hp-wrap">
+                <div class="hp-track" id="p1-hp-track">
+                  <div class="hp-ghost-bar" id="p1-hp-ghost"></div>
+                  <div class="hp-fill-bar" id="p1-hp-fill"></div>
+                  <div class="hp-num" id="p1-hp-num">1000 / 1000</div>
+                </div>
+                <div class="hp-combo-loss" id="p1-hp-combo-loss"></div>
+                <div class="hp-delta-layer" id="p1-hp-delta-layer"></div>
               </div>
               <div class="sp-row">
                 <div class="sp-track">
@@ -776,10 +786,14 @@ export class AppController {
                 <span class="hud-name-label">${p2Cfg.name}</span>
                 <div class="round-orbs" id="p2-orbs">${orbSlots(this.roundsToWin)}</div>
               </div>
-              <div class="hp-track">
-                <div class="hp-ghost-bar" id="p2-hp-ghost"></div>
-                <div class="hp-fill-bar" id="p2-hp-fill"></div>
-                <div class="hp-num" id="p2-hp-num">1000 / 1000</div>
+              <div class="hp-bar-wrap" id="p2-hp-wrap">
+                <div class="hp-track" id="p2-hp-track">
+                  <div class="hp-ghost-bar" id="p2-hp-ghost"></div>
+                  <div class="hp-fill-bar" id="p2-hp-fill"></div>
+                  <div class="hp-num" id="p2-hp-num">1000 / 1000</div>
+                </div>
+                <div class="hp-combo-loss" id="p2-hp-combo-loss"></div>
+                <div class="hp-delta-layer" id="p2-hp-delta-layer"></div>
               </div>
               <div class="sp-row">
                 <div class="sp-track">
@@ -1038,6 +1052,123 @@ export class AppController {
     ctx.restore();
   }
 
+  private resetHpDeltaTrackers(roundNumber = 1): void {
+    this.lastTrackedHp = [1000, 1000];
+    this.lastTrackedRound = roundNumber;
+    this.hpBurstTotal = [0, 0];
+    this.hpBurstCount = [0, 0];
+    this.hpBurstResetAt = [0, 0];
+    for (const prefix of ['p1', 'p2']) {
+      const layer = this.stageFrame.querySelector(`#${prefix}-hp-delta-layer`);
+      if (layer) layer.innerHTML = '';
+      const comboBadge = this.stageFrame.querySelector(`#${prefix}-hp-combo-loss`) as HTMLElement | null;
+      if (comboBadge) {
+        comboBadge.textContent = '';
+        comboBadge.classList.remove('visible');
+      }
+    }
+  }
+
+  /**
+   * Drives dramatic, multi-tier damage number sequences (-55, -165!, -310 ⚡) directly on the
+   * big P1/P2 top HP bars so both players immediately feel damage dealt and received.
+   */
+  private updateHpBarDeltaVfx(
+    fighterIdx: 0 | 1,
+    currentHp: number,
+    maxHp: number,
+    roundNumber: number
+  ): void {
+    const now = performance.now();
+    const prefix = fighterIdx === 0 ? 'p1' : 'p2';
+
+    // Round transition reset: never pop fake +1000 heal numbers when starting Round 2/3/etc.
+    if (roundNumber !== this.lastTrackedRound) {
+      this.resetHpDeltaTrackers(roundNumber);
+      this.lastTrackedHp[fighterIdx] = currentHp;
+      return;
+    }
+
+    // Hide cumulative burst badge smoothly once the combo window expires
+    const comboBadge = this.stageFrame.querySelector(`#${prefix}-hp-combo-loss`) as HTMLElement | null;
+    if (this.hpBurstTotal[fighterIdx] > 0 && now >= this.hpBurstResetAt[fighterIdx]) {
+      this.hpBurstTotal[fighterIdx] = 0;
+      this.hpBurstCount[fighterIdx] = 0;
+      comboBadge?.classList.remove('visible');
+    }
+
+    const prevCeil = Math.ceil(this.lastTrackedHp[fighterIdx]);
+    const currCeil = Math.ceil(currentHp);
+    this.lastTrackedHp[fighterIdx] = currentHp;
+
+    const delta = currCeil - prevCeil;
+    if (delta === 0) return;
+    // Ignore full-bar resets (e.g. Training dummy full reset or reconnect full restore)
+    if (delta > 260) return;
+
+    const layer = this.stageFrame.querySelector(`#${prefix}-hp-delta-layer`) as HTMLElement | null;
+    if (!layer) return;
+
+    const hpPct = Math.max(12, Math.min(86, (currentHp / Math.max(1, maxHp)) * 100));
+
+    if (delta < 0) {
+      const dmg = -delta;
+      if (now < this.hpBurstResetAt[fighterIdx]) {
+        this.hpBurstTotal[fighterIdx] += dmg;
+        this.hpBurstCount[fighterIdx] += 1;
+      } else {
+        this.hpBurstTotal[fighterIdx] = dmg;
+        this.hpBurstCount[fighterIdx] = 1;
+      }
+      this.hpBurstResetAt[fighterIdx] = now + 2200;
+
+      const tier: 'normal' | 'heavy' | 'crit' = dmg >= 220 ? 'crit' : dmg >= 100 ? 'heavy' : 'normal';
+      const staggerPx = ((this.hpBurstCount[fighterIdx] - 1) % 4) * 18 * (fighterIdx === 0 ? 1 : -1);
+
+      // Shake & flash the big HP bar on impact
+      const track = this.stageFrame.querySelector(`#${prefix}-hp-track`) as HTMLElement | null;
+      if (track) {
+        track.classList.remove('hp-hit-shake', 'hp-crit-shake');
+        void track.offsetWidth; // trigger CSS animation restart cleanly
+        track.classList.add(tier === 'normal' ? 'hp-hit-shake' : 'hp-crit-shake');
+      }
+
+      // Spawn crisp floating damage pop anchored near the exact chunked HP edge
+      const pop = document.createElement('span');
+      pop.className = `hp-delta-pop ${tier}`;
+      pop.textContent = tier === 'crit' ? `-${dmg} ⚡` : tier === 'heavy' ? `-${dmg}!` : `-${dmg}`;
+      if (fighterIdx === 0) {
+        pop.style.left = `calc(${hpPct.toFixed(1)}% + ${staggerPx}px)`;
+      } else {
+        pop.style.right = `calc(${hpPct.toFixed(1)}% - ${staggerPx}px)`;
+      }
+      layer.appendChild(pop);
+
+      const ttl = tier === 'crit' ? 1580 : tier === 'heavy' ? 1380 : 1180;
+      window.setTimeout(() => pop.remove(), ttl);
+
+      // Update cumulative sequence badge right on the HP bar
+      if (comboBadge) {
+        const hits = this.hpBurstCount[fighterIdx];
+        const total = this.hpBurstTotal[fighterIdx];
+        comboBadge.textContent = hits >= 2 ? `-${total} (${hits} ĐÒN)` : `-${total}`;
+        comboBadge.classList.add('visible');
+      }
+    } else if (delta >= 15) {
+      // Genuine healing skill (Aria / Snorlax / Buu)
+      const pop = document.createElement('span');
+      pop.className = 'hp-delta-pop heal';
+      pop.textContent = `+${delta}`;
+      if (fighterIdx === 0) {
+        pop.style.left = `${hpPct.toFixed(1)}%`;
+      } else {
+        pop.style.right = `${hpPct.toFixed(1)}%`;
+      }
+      layer.appendChild(pop);
+      window.setTimeout(() => pop.remove(), 1180);
+    }
+  }
+
   private syncBattleHud(): void {
     const bm = this.battle!;
 
@@ -1050,6 +1181,8 @@ export class AppController {
       } else {
         this.ghostHp[i] = f.hp;
       }
+
+      this.updateHpBarDeltaVfx(i as 0 | 1, f.hp, f.maxHp, bm.roundNumber);
 
       const hpFill = this.stageFrame.querySelector(`#${prefix}-hp-fill`) as HTMLElement | null;
       const hpGhost = this.stageFrame.querySelector(`#${prefix}-hp-ghost`) as HTMLElement | null;
@@ -1369,7 +1502,10 @@ export class AppController {
 
   private formatPingBadgeText(): { label: string; cls: string } {
     if (this.onlineStatus === 'CONNECTING') {
-      return { label: '🟡 ĐANG KẾT NỐI MÁY CHỦ...', cls: 'ping-badge warn' };
+      return {
+        label: this.onlineRoom ? '🟡 ĐANG KẾT NỐI LẠI...' : '🟡 ĐANG KẾT NỐI MÁY CHỦ...',
+        cls: 'ping-badge warn',
+      };
     }
     if (this.onlineStatus === 'DISCONNECTED') {
       return { label: '🔴 CHƯA KẾT NỐI MÁY CHỦ', cls: 'ping-badge bad' };
@@ -1963,6 +2099,7 @@ export class AppController {
     this.onlineMatchWinner = null;
     this.renderedMathQuestionId = '';
     this.ghostHp = [1000, 1000];
+    this.resetHpDeltaTrackers();
     this.skeletalRenderer.clearTrails();
 
     const p1Cfg = ROSTER_MAP[info.p1CharId];
@@ -2010,10 +2147,14 @@ export class AppController {
                 </span>
                 <div class="round-orbs" id="p1-orbs">${orbSlots(info.roundsToWin)}</div>
               </div>
-              <div class="hp-track">
-                <div class="hp-ghost-bar" id="p1-hp-ghost"></div>
-                <div class="hp-fill-bar" id="p1-hp-fill"></div>
-                <div class="hp-num" id="p1-hp-num">1000 / 1000</div>
+              <div class="hp-bar-wrap" id="p1-hp-wrap">
+                <div class="hp-track" id="p1-hp-track">
+                  <div class="hp-ghost-bar" id="p1-hp-ghost"></div>
+                  <div class="hp-fill-bar" id="p1-hp-fill"></div>
+                  <div class="hp-num" id="p1-hp-num">1000 / 1000</div>
+                </div>
+                <div class="hp-combo-loss" id="p1-hp-combo-loss"></div>
+                <div class="hp-delta-layer" id="p1-hp-delta-layer"></div>
               </div>
               <div class="sp-row">
                 <div class="sp-track">
@@ -2046,10 +2187,14 @@ export class AppController {
                 </span>
                 <div class="round-orbs" id="p2-orbs">${orbSlots(info.roundsToWin)}</div>
               </div>
-              <div class="hp-track">
-                <div class="hp-ghost-bar" id="p2-hp-ghost"></div>
-                <div class="hp-fill-bar" id="p2-hp-fill"></div>
-                <div class="hp-num" id="p2-hp-num">1000 / 1000</div>
+              <div class="hp-bar-wrap" id="p2-hp-wrap">
+                <div class="hp-track" id="p2-hp-track">
+                  <div class="hp-ghost-bar" id="p2-hp-ghost"></div>
+                  <div class="hp-fill-bar" id="p2-hp-fill"></div>
+                  <div class="hp-num" id="p2-hp-num">1000 / 1000</div>
+                </div>
+                <div class="hp-combo-loss" id="p2-hp-combo-loss"></div>
+                <div class="hp-delta-layer" id="p2-hp-delta-layer"></div>
               </div>
               <div class="sp-row">
                 <div class="sp-track">
@@ -2072,11 +2217,12 @@ export class AppController {
           <button id="btn-online-leave-battle" class="btn-bronze hud-util-btn" title="Rời Trận Online">🚪</button>
         </div>
 
-        <!-- Punish Window & Round Center Callout -->
+        <!-- Punish Window, Non-Intrusive Opponent-Math Pill & Round Center Callout -->
         <div id="punish-banner" class="punish-banner">⚡ CỬA SỔ PHẢN CÔNG • +20% SÁT THƯƠNG!</div>
+        <div id="opponent-math-pill" class="opponent-math-pill"></div>
         <div id="round-banner" class="round-center-banner">HIỆP 1</div>
 
-        <!-- CHEAT-PROOF ONLINE MATH OVERLAY -->
+        <!-- CHEAT-PROOF ONLINE MATH OVERLAY (STRICTLY ONLY SHOWN FOR YOUR OWN TURN!) -->
         <div id="math-overlay" class="math-overlay" role="dialog" aria-label="Hộp Thoại Giải Toán Online PvP">
           <div class="math-header">
             <div id="math-tier-badge" class="math-tier-badge">⚔ ${p1Cfg.name} đang thực hiện đòn đánh</div>
@@ -2098,9 +2244,7 @@ export class AppController {
           </div>
           <div id="math-equation" class="math-equation-box">...</div>
           <div id="math-choices" class="math-choices-grid"></div>
-          <div id="math-ai-notice" class="math-ai-notice" style="display:none">
-            ⏳ Đối thủ đang giải toán thực hiện chiêu — tướng của bạn đang tự phòng thủ!
-          </div>
+          <div id="math-ai-notice" class="math-ai-notice" style="display:none"></div>
         </div>
 
         <!-- Bottom Online Tactical Telemetry Bar -->
@@ -2113,7 +2257,7 @@ export class AppController {
 
           <div class="ai-telemetry-center">
             <div class="ai-mode-badge">🌐 ĐẤU TRÍ ONLINE PvP • SERVER 60Hz</div>
-            <div class="ai-mode-hint">Khi tới lượt tướng của bạn: Chạm A–D (hoặc phím 1–4) thật nhanh để kích hoạt đòn đánh!</div>
+            <div class="ai-mode-hint">Chỉ hiện bảng giải toán lượt của bạn — Chạm A–D (hoặc phím 1–4) thật nhanh để kích hoạt đòn!</div>
           </div>
 
           <div class="ai-telemetry-side p2">
@@ -2199,7 +2343,10 @@ export class AppController {
     this.onlineMathPrompt = prompt ? { ...prompt } : null;
     this.onlineMathLocked = false;
     this.onlineMathSelectedKey = null;
-    this.audio.setBgmDucked(prompt !== null);
+    const yourSlot = this.onlineRoom?.yourSlot ?? 0;
+    const isYourTurn = prompt !== null && prompt.responderIndex === yourSlot;
+    // Duck BGM only when YOU are solving your own math prompt
+    this.audio.setBgmDucked(isYourTurn);
     this.syncOnlineMathOverlay(this.onlineMathPrompt);
   }
 
@@ -2233,12 +2380,32 @@ export class AppController {
     this.onlineClient.cancelMath(prompt.question_id);
   }
 
+  private formatOpponentMathPillText(prompt: NetMathPromptPayload): string {
+    const responderPlayerName =
+      prompt.responderIndex === 0
+        ? this.onlineMatchInfo?.p1Name || 'P1'
+        : this.onlineMatchInfo?.p2Name || 'P2';
+    const responderHeroName =
+      this.onlineMirror?.fighters[prompt.responderIndex].config.name || responderPlayerName;
+    const remaining = Math.max(0, prompt.timeLimitSec - prompt.elapsedSec).toFixed(1);
+    const kindTag = prompt.isCounterMath
+      ? 'phá chiêu'
+      : prompt.actionKind === 'tier2'
+      ? 'tụ Tuyệt Chiêu'
+      : prompt.actionKind === 'tier1'
+      ? 'tụ Chiêu 1'
+      : 'đánh thường';
+    return `⏳ ${responderHeroName} (${responderPlayerName}) đang giải toán ${kindTag} • ${remaining}s`;
+  }
+
   private syncOnlineMathOverlay(prompt: NetMathPromptPayload | null): void {
     const overlay = this.stageFrame.querySelector('#math-overlay') as HTMLElement | null;
+    const oppPill = this.stageFrame.querySelector('#opponent-math-pill') as HTMLElement | null;
     if (!overlay) return;
 
     if (!prompt) {
       overlay.classList.remove('visible', 'tier2', 'action-light', 'action-tier1');
+      oppPill?.classList.remove('visible');
       this.renderedMathQuestionId = '';
       return;
     }
@@ -2246,6 +2413,19 @@ export class AppController {
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const isYourTurn = prompt.responderIndex === yourSlot;
 
+    // ONLINE RULE: NEVER open or display the opponent's math dialog on your screen!
+    if (!isYourTurn) {
+      overlay.classList.remove('visible', 'tier2', 'action-light', 'action-tier1');
+      this.renderedMathQuestionId = '';
+      if (oppPill) {
+        oppPill.textContent = this.formatOpponentMathPillText(prompt);
+        oppPill.classList.add('visible');
+      }
+      return;
+    }
+
+    // YOUR TURN: hide opponent pill and display your math execution dialog cleanly
+    oppPill?.classList.remove('visible');
     overlay.classList.add('visible');
     overlay.classList.toggle('action-light', prompt.actionKind === 'light' && !prompt.isCounterMath);
     overlay.classList.toggle('action-tier1', prompt.actionKind === 'tier1' && !prompt.isCounterMath);
@@ -2265,38 +2445,28 @@ export class AppController {
         : this.onlineMatchInfo?.p2Name || 'P2';
     const responderHeroName =
       this.onlineMirror?.fighters[prompt.responderIndex].config.name || responderPlayerName;
-    const otherHeroName =
-      this.onlineMirror?.fighters[1 - prompt.responderIndex].config.name || 'tướng của bạn';
     const comboMatch = prompt.actionLabel.match(/Combo \d+\/\d+/);
     const lightComboSuffix = comboMatch ? ` (${comboMatch[0]})` : '';
 
     if (prompt.isCounterMath) {
       badge.textContent = `⚡ ${responderHeroName} đang thực hiện phá chiêu • ${prompt.timeLimitSec}s`;
       badge.className = 'math-tier-badge counter';
-      subEl.textContent = isYourTurn
-        ? `Lượt bạn: Trả lời đúng để ${responderHeroName} PHÁ TAN tuyệt chiêu đối thủ & gây choáng!`
-        : `${responderHeroName} (${responderPlayerName}) đang giải toán phá chiêu!`;
+      subEl.textContent = `Lượt bạn: Trả lời đúng để ${responderHeroName} PHÁ TAN tuyệt chiêu đối thủ & gây choáng!`;
     } else if (prompt.actionKind === 'light') {
       badge.textContent = `⚔ ${responderHeroName} đang thực hiện đánh thường${lightComboSuffix} • ${prompt.timeLimitSec}s`;
       badge.className = 'math-tier-badge light';
-      subEl.textContent = isYourTurn
-        ? `Lượt bạn: Chọn đúng để ${responderHeroName} đánh ngay • Sai → Hụt đòn & chuyển chiêu`
-        : `${responderHeroName} (${responderPlayerName}) đang giải toán thực hiện đánh thường...`;
+      subEl.textContent = `Lượt bạn: Chọn đúng để ${responderHeroName} đánh ngay • Sai → Hụt đòn & chuyển chiêu`;
     } else if (prompt.actionKind === 'tier2') {
       badge.textContent = `👑 ${responderHeroName} đang thực hiện tuyệt chiêu: ${prompt.actionLabel} • ${prompt.timeLimitSec}s`;
       badge.className = 'math-tier-badge';
-      subEl.textContent = isYourTurn
-        ? `Lượt bạn: ${responderHeroName} tụ Tuyệt Chiêu (50 SP) — Đúng → Bùng nổ Cut-In • Sai → Phản Công`
-        : `${responderHeroName} (${responderPlayerName}) đang tụ Tuyệt Chiêu (50 SP)!`;
+      subEl.textContent = `Lượt bạn: ${responderHeroName} tụ Tuyệt Chiêu (50 SP) — Đúng → Bùng nổ Cut-In • Sai → Phản Công`;
     } else {
       badge.textContent = `🔥 ${responderHeroName} đang thực hiện chiêu 1: ${prompt.actionLabel} • ${prompt.timeLimitSec}s`;
       badge.className = 'math-tier-badge tier1';
-      subEl.textContent = isYourTurn
-        ? `Lượt bạn: ${responderHeroName} tụ Kỹ Năng (25 SP) — Đúng → Tung chiêu • Sai → Choáng 0.6s`
-        : `${responderHeroName} (${responderPlayerName}) đang giải toán tụ Kỹ Năng (25 SP)!`;
+      subEl.textContent = `Lượt bạn: ${responderHeroName} tụ Kỹ Năng (25 SP) — Đúng → Tung chiêu • Sai → Choáng 0.6s`;
     }
 
-    cancelBtn.style.display = isYourTurn && !this.onlineMathLocked ? 'inline-block' : 'none';
+    cancelBtn.style.display = !this.onlineMathLocked ? 'inline-block' : 'none';
     eqBox.textContent = prompt.prompt_text;
 
     const fastBonusText =
@@ -2311,46 +2481,45 @@ export class AppController {
       choicesBox.innerHTML = prompt.choices
         .map(
           (ch, idx) => `
-          <button class="math-choice-btn" data-choice-key="${ch.key}" ${isYourTurn ? '' : 'disabled'}>
+          <button class="math-choice-btn" data-choice-key="${ch.key}">
             <span class="choice-key-badge">${ch.key}</span>
             <span class="choice-value">${ch.label}</span>
-            ${
-              isYourTurn
-                ? `<span style="margin-left:auto;font-size:11px;color:#9d8b70">[${keyHints[idx]}]</span>`
-                : ''
-            }
+            <span style="margin-left:auto;font-size:11px;color:#9d8b70">[${keyHints[idx]}]</span>
           </button>
         `
         )
         .join('');
 
-      if (isYourTurn) {
-        choicesBox.querySelectorAll<HTMLButtonElement>('[data-choice-key]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            this.handleMathChoiceClick(btn.dataset.choiceKey as ChoiceKey);
-          });
+      choicesBox.querySelectorAll<HTMLButtonElement>('[data-choice-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.handleMathChoiceClick(btn.dataset.choiceKey as ChoiceKey);
         });
-      }
+      });
     }
 
-    if (!isYourTurn) {
-      aiNotice.textContent = `⏳ ${responderHeroName} (${responderPlayerName}) đang giải toán — ${otherHeroName} đang tự phòng thủ!`;
-      aiNotice.style.display = 'block';
-    } else {
-      aiNotice.style.display = 'none';
-    }
-
+    aiNotice.style.display = 'none';
     this.updateOnlineMathTimerUI(prompt);
   }
 
   private applyOnlineMathResolved(res: NetMathResolvedPayload): void {
     if (this.currentScreen !== 'ONLINE_BATTLE') return;
+    const yourSlot = this.onlineRoom?.yourSlot ?? 0;
+    const oppPill = this.stageFrame.querySelector('#opponent-math-pill') as HTMLElement | null;
     const overlay = this.stageFrame.querySelector('#math-overlay') as HTMLElement | null;
+
+    this.onlineMathLocked = true;
+
+    // Never flash or open the math modal for the opponent's resolved question!
+    if (res.responderIndex !== yourSlot) {
+      oppPill?.classList.remove('visible');
+      overlay?.classList.remove('visible');
+      return;
+    }
+
     const choicesBox = this.stageFrame.querySelector('#math-choices');
     const cancelBtn = this.stageFrame.querySelector('#btn-math-cancel') as HTMLElement | null;
     if (!overlay || !choicesBox) return;
 
-    this.onlineMathLocked = true;
     if (cancelBtn) cancelBtn.style.display = 'none';
 
     const pickedKey = res.selectedKey ?? this.onlineMathSelectedKey;
@@ -2373,6 +2542,17 @@ export class AppController {
   }
 
   private updateOnlineMathTimerUI(prompt: NetMathPromptPayload): void {
+    const yourSlot = this.onlineRoom?.yourSlot ?? 0;
+    const isYourTurn = prompt.responderIndex === yourSlot;
+
+    if (!isYourTurn) {
+      const oppPill = this.stageFrame.querySelector('#opponent-math-pill') as HTMLElement | null;
+      if (oppPill && !this.onlineMathLocked) {
+        oppPill.textContent = this.formatOpponentMathPillText(prompt);
+      }
+      return;
+    }
+
     const fill = this.stageFrame.querySelector('#math-timer-fill') as HTMLElement | null;
     const leftText = this.stageFrame.querySelector('#math-time-left') as HTMLElement | null;
     const antiBar = this.stageFrame.querySelector('#math-anti-guess') as HTMLElement | null;
@@ -2403,11 +2583,9 @@ export class AppController {
     }
 
     if (choicesBox && !this.onlineMathLocked) {
-      const yourSlot = this.onlineRoom?.yourSlot ?? 0;
-      const isYourTurn = prompt.responderIndex === yourSlot;
       choicesBox.querySelectorAll<HTMLButtonElement>('[data-choice-key]').forEach((btn) => {
-        btn.disabled = !isYourTurn || inLockWait;
-        btn.classList.toggle('lock-wait', isYourTurn && inLockWait);
+        btn.disabled = inLockWait;
+        btn.classList.toggle('lock-wait', inLockWait);
       });
     }
   }
@@ -2509,6 +2687,8 @@ export class AppController {
         this.ghostHp[i] = f.hp;
       }
 
+      this.updateHpBarDeltaVfx(i as 0 | 1, f.hp, f.maxHp, mirror.roundNumber);
+
       const hpFill = this.stageFrame.querySelector(`#${prefix}-hp-fill`) as HTMLElement | null;
       const hpGhost = this.stageFrame.querySelector(`#${prefix}-hp-ghost`) as HTMLElement | null;
       const hpNum = this.stageFrame.querySelector(`#${prefix}-hp-num`) as HTMLElement | null;
@@ -2554,6 +2734,14 @@ export class AppController {
       if (planEl) planEl.textContent = `Dự kiến: ${f.aiNextPlanLabel}`;
     }
 
+    const yourSlot = this.onlineRoom?.yourSlot ?? 0;
+    const oppPlayer = this.onlineRoom?.players[1 - yourSlot];
+    const oppReconnecting = Boolean(oppPlayer && !oppPlayer.connected);
+    const isOppMath =
+      mirror.combatState === 'MATH_BREAK' &&
+      this.onlineMathPrompt !== null &&
+      this.onlineMathPrompt.responderIndex !== yourSlot;
+
     const rLabel = this.stageFrame.querySelector('#hud-round-label');
     const tDigits = this.stageFrame.querySelector('#hud-timer-digits');
     const tStatus = this.stageFrame.querySelector('#hud-timer-status');
@@ -2564,15 +2752,18 @@ export class AppController {
       tDigits.classList.toggle('paused', isPausedClock);
     }
     if (tStatus) {
-      tStatus.textContent =
-        mirror.combatState === 'MATH_BREAK'
-          ? 'TẠM DỪNG • QUYẾT ĐÒN'
-          : mirror.combatState === 'PUNISH_WINDOW'
-          ? 'PHẢN CÔNG +20%'
-          : mirror.combatState === 'RESOLVE'
-          ? 'TRIỂN KHAI ĐÒN'
-          : 'ONLINE PvP';
-      tStatus.classList.toggle('paused', isPausedClock);
+      tStatus.textContent = oppReconnecting
+        ? 'ĐỐI THỦ ĐANG NỐI LẠI...'
+        : isOppMath
+        ? 'ĐỐI THỦ GIẢI TOÁN'
+        : mirror.combatState === 'MATH_BREAK'
+        ? 'TẠM DỪNG • QUYẾT ĐÒN'
+        : mirror.combatState === 'PUNISH_WINDOW'
+        ? 'PHẢN CÔNG +20%'
+        : mirror.combatState === 'RESOLVE'
+        ? 'TRIỂN KHAI ĐÒN'
+        : 'ONLINE PvP';
+      tStatus.classList.toggle('paused', isPausedClock || oppReconnecting);
     }
 
     const punishEl = this.stageFrame.querySelector('#punish-banner');

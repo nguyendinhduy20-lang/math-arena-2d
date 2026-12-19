@@ -9,9 +9,18 @@ interface ClientBinding {
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export interface RoomManagerOptions {
+  reconnectGraceMs?: number;
+}
+
 export class RoomManager {
   private rooms = new Map<string, GameRoom>();
   private bindings = new Map<ClientTransport, ClientBinding>();
+  private readonly reconnectGraceMs: number;
+
+  constructor(options: RoomManagerOptions = {}) {
+    this.reconnectGraceMs = options.reconnectGraceMs ?? 25_000;
+  }
 
   public get stats() {
     let players = 0;
@@ -38,7 +47,7 @@ export class RoomManager {
 
     switch (msg.type) {
       case 'CREATE_ROOM': {
-        this.detachClient(client);
+        this.detachClient(client, true);
         const code = this.generateRoomCode();
         const room = new GameRoom(code, msg.arenaId, msg.roundsToWin, false);
         const slot = room.addPlayer(client, msg.playerName, msg.charId);
@@ -50,7 +59,7 @@ export class RoomManager {
       }
 
       case 'JOIN_ROOM': {
-        this.detachClient(client);
+        this.detachClient(client, true);
         const code = (msg.roomCode || '').trim().toUpperCase();
         const room = this.rooms.get(code);
         if (!room) {
@@ -68,8 +77,38 @@ export class RoomManager {
         break;
       }
 
+      case 'REJOIN_ROOM': {
+        const code = (msg.roomCode || '').trim().toUpperCase();
+        const room = this.rooms.get(code);
+        if (!room) {
+          this.send(client, {
+            type: 'ERROR',
+            code: 'ROOM_EXPIRED',
+            message: `Phòng "${code}" đã kết thúc hoặc không còn tồn tại.`,
+          });
+          return;
+        }
+        const slot = room.findSlotByResumeToken(msg.resumeToken);
+        if (slot === null) {
+          this.send(client, {
+            type: 'ERROR',
+            code: 'REJOIN_DENIED',
+            message: 'Phiên thi đấu cũ đã hết hạn. Vui lòng vào lại phòng.',
+          });
+          return;
+        }
+        // Detach previous binding for old transport (if any) without removing seat
+        const oldTransport = room.seats[slot]?.transport;
+        if (oldTransport && oldTransport !== client) {
+          this.bindings.delete(oldTransport);
+        }
+        this.bindings.set(client, { room, slot });
+        room.reattachPlayer(slot, client);
+        break;
+      }
+
       case 'QUICK_MATCH': {
-        this.detachClient(client);
+        this.detachClient(client, true);
         // Find an open waiting quick-match room first
         let targetRoom: GameRoom | null = null;
         for (const r of this.rooms.values()) {
@@ -128,7 +167,7 @@ export class RoomManager {
       }
 
       case 'LEAVE_ROOM': {
-        this.detachClient(client);
+        this.detachClient(client, true);
         break;
       }
     }
@@ -141,23 +180,43 @@ export class RoomManager {
     if (slot !== null) b.room.updateRtt(slot, rttMs);
   }
 
-  public handleDisconnect(client: ClientTransport): void {
-    this.detachClient(client);
+  public handleDisconnect(client: ClientTransport, immediate = false): void {
+    this.detachClient(client, immediate);
   }
 
-  private detachClient(client: ClientTransport): void {
+  public destroyAll(): void {
+    for (const room of this.rooms.values()) {
+      room.destroy();
+    }
+    this.rooms.clear();
+    this.bindings.clear();
+  }
+
+  private detachClient(client: ClientTransport, immediate: boolean): void {
     const b = this.bindings.get(client);
     if (!b) return;
     this.bindings.delete(client);
 
     const slot = this.findCurrentSlot(b.room, client);
-    if (slot !== null) {
-      b.room.removePlayer(slot);
+    if (slot === null) return;
+
+    if (immediate || this.reconnectGraceMs <= 0) {
+      this.finalizePlayerRemoval(b.room, slot);
+      return;
     }
 
-    if (b.room.playerCount === 0) {
-      b.room.stopLoop();
-      this.rooms.delete(b.room.roomCode);
+    // Hold the player's seat during the grace window so automatic WS reconnect (REJOIN_ROOM)
+    // seamlessly survives mobile network blips or Cloud Run connection rollovers!
+    b.room.markDisconnectedTemporarily(slot, this.reconnectGraceMs, () => {
+      this.finalizePlayerRemoval(b.room, slot);
+    });
+  }
+
+  private finalizePlayerRemoval(room: GameRoom, slot: 0 | 1): void {
+    room.removePlayer(slot);
+    if (room.playerCount === 0) {
+      room.destroy();
+      this.rooms.delete(room.roomCode);
     }
   }
 

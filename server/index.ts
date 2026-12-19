@@ -68,8 +68,12 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
-export function createGameServer() {
-  const roomManager = new RoomManager();
+export interface GameServerOptions {
+  reconnectGraceMs?: number;
+}
+
+export function createGameServer(options: GameServerOptions = {}) {
+  const roomManager = new RoomManager({ reconnectGraceMs: options.reconnectGraceMs });
   const httpSessions = new Map<string, HttpClientSession>();
 
   const createHttpSession = (): HttpClientSession => {
@@ -111,7 +115,7 @@ export function createGameServer() {
     return session;
   };
 
-  const destroyHttpSession = (session: HttpClientSession): void => {
+  const destroyHttpSession = (session: HttpClientSession, immediate = false): void => {
     if (!session.open) return;
     session.open = false;
     if (session.sseKeepalive) {
@@ -127,7 +131,7 @@ export function createGameServer() {
     }
     session.sseRes = null;
     httpSessions.delete(session.id);
-    roomManager.handleDisconnect(session.transport);
+    roomManager.handleDisconnect(session.transport, immediate);
   };
 
   // Reap stale HTTP fallback sessions after 18s without activity
@@ -338,7 +342,7 @@ export function createGameServer() {
       const cid = reqUrl.searchParams.get('cid') || '';
       const session = httpSessions.get(cid);
       if (session) {
-        destroyHttpSession(session);
+        destroyHttpSession(session, true);
       }
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -462,13 +466,6 @@ export function createGameServer() {
     }
   });
 
-  server.on('close', () => {
-    clearInterval(reaperTimer);
-    for (const s of [...httpSessions.values()]) {
-      destroyHttpSession(s);
-    }
-  });
-
   // Native WebSocket Endpoint (/ws or <subpath>/ws)
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
@@ -486,6 +483,28 @@ export function createGameServer() {
     } else {
       socket.destroy();
     }
+  });
+
+  // Protocol-level WebSocket ping keepalive every 20s to prevent mobile NAT / carrier / proxy silent timeouts
+  const wsKeepaliveTimer = setInterval(() => {
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, 20_000);
+
+  server.on('close', () => {
+    clearInterval(reaperTimer);
+    clearInterval(wsKeepaliveTimer);
+    for (const s of [...httpSessions.values()]) {
+      destroyHttpSession(s, true);
+    }
+    roomManager.destroyAll();
   });
 
   wss.on('connection', (ws) => {
@@ -516,11 +535,11 @@ export function createGameServer() {
     });
 
     ws.on('close', () => {
-      roomManager.handleDisconnect(transport);
+      roomManager.handleDisconnect(transport, false);
     });
 
     ws.on('error', () => {
-      roomManager.handleDisconnect(transport);
+      roomManager.handleDisconnect(transport, false);
     });
   });
 
