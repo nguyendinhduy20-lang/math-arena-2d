@@ -101,21 +101,38 @@ def main():
         arenas[aid] = encode_webp_data_url(a_path, max_h=800, quality=86)
 
     ui_assets: dict[str, str] = {}
-    ui_menu_dir = PUBLIC_ASSETS / "ui" / "main_menu"
-    if ui_menu_dir.exists():
-        ui_specs = [
-            ("bg_clash_16x9.png", "bg_clash_16x9", 800, 86),
-            ("logo_dau_truong_toan_chien_2d.png", "logo_dau_truong_toan_chien_2d", 420, 92),
-            ("btn_mode_red.png", "btn_mode_red", 280, 92),
-            ("btn_mode_blue.png", "btn_mode_blue", 280, 92),
-            ("btn_mode_silver.png", "btn_mode_silver", 280, 92),
-            ("btn_util_audio.png", "btn_util_audio", 140, 92),
-            ("btn_util_fullscreen.png", "btn_util_fullscreen", 140, 92),
-        ]
-        for fname, key, max_h, qual in ui_specs:
-            p = ui_menu_dir / fname
-            if p.exists():
-                ui_assets[key] = encode_webp_data_url(p, max_h=max_h, quality=qual)
+    ui_specs_all = [
+        # Main Menu (Tekken 8)
+        ("main_menu/bg_clash_16x9.png", "bg_clash_16x9", 800, 86),
+        ("main_menu/logo_dau_truong_toan_chien_2d.png", "logo_dau_truong_toan_chien_2d", 420, 92),
+        ("main_menu/btn_mode_red.png", "btn_mode_red", 280, 92),
+        ("main_menu/btn_mode_blue.png", "btn_mode_blue", 280, 92),
+        ("main_menu/btn_mode_silver.png", "btn_mode_silver", 280, 92),
+        ("main_menu/btn_util_audio.png", "btn_util_audio", 140, 92),
+        ("main_menu/btn_util_fullscreen.png", "btn_util_fullscreen", 140, 92),
+        # Online Lobby (Tekken 8)
+        ("online_lobby/bg_online_lobby_16x9.png", "bg_online_lobby_16x9", 800, 86),
+        ("online_lobby/online_panel_red.png", "online_panel_red", 438, 90),
+        ("online_lobby/online_panel_blue.png", "online_panel_blue", 438, 90),
+        ("online_lobby/online_btn_red.png", "online_btn_red", 190, 92),
+        ("online_lobby/online_btn_blue.png", "online_btn_blue", 190, 92),
+        ("online_lobby/online_btn_silver.png", "online_btn_silver", 155, 92),
+        # Character Select (Tekken 8 — Shared across Offline AI & Online PvP)
+        ("char_select/bg_char_select_16x9.png", "bg_char_select_16x9", 800, 86),
+        ("char_select/frame_cat_base.png", "frame_cat_base", 228, 92),
+        ("char_select/frame_cat_expansion.png", "frame_cat_expansion", 228, 92),
+        ("char_select/frame_cat_pet.png", "frame_cat_pet", 228, 92),
+        ("char_select/frame_cat_guest.png", "frame_cat_guest", 228, 92),
+        ("char_select/frame_cursor_p1.png", "frame_cursor_p1", 262, 92),
+        ("char_select/frame_cursor_p2.png", "frame_cursor_p2", 262, 92),
+        ("char_select/frame_cursor_locked.png", "frame_cursor_locked", 262, 92),
+        ("char_select/frame_cursor_overlap.png", "frame_cursor_overlap", 262, 92),
+    ]
+    ui_root = PUBLIC_ASSETS / "ui"
+    for rel_path, key, max_h, qual in ui_specs_all:
+        p = ui_root / rel_path
+        if p.exists():
+            ui_assets[key] = encode_webp_data_url(p, max_h=max_h, quality=qual)
 
     print("[BUNDLED] Generating size-capped asset chunks:")
     p_mods = write_chunks("portraits", "PORTRAITS", portraits)

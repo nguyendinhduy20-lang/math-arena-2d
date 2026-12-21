@@ -1,4 +1,5 @@
 import { ARENAS, ARENA_MAP } from '../data/arenas';
+import { UI_ASSETS } from '../data/bundledAssets';
 import {
   CATEGORY_MAP,
   CENTER_COL,
@@ -415,6 +416,19 @@ export class CharacterSelectScreen {
 
     const p2BadgeText = opts.variant === 'ONLINE_ROOM' ? 'P2' : 'CPU';
 
+    const bgSelectUrl =
+      UI_ASSETS['bg_char_select_16x9'] || '/assets/ui/char_select/bg_char_select_16x9.png';
+    const frameVarsStyle = [
+      `--frame-cat-base:url('${UI_ASSETS['frame_cat_base'] || '/assets/ui/char_select/frame_cat_base.png'}')`,
+      `--frame-cat-expansion:url('${UI_ASSETS['frame_cat_expansion'] || '/assets/ui/char_select/frame_cat_expansion.png'}')`,
+      `--frame-cat-pet:url('${UI_ASSETS['frame_cat_pet'] || '/assets/ui/char_select/frame_cat_pet.png'}')`,
+      `--frame-cat-guest:url('${UI_ASSETS['frame_cat_guest'] || '/assets/ui/char_select/frame_cat_guest.png'}')`,
+      `--frame-cur-p1:url('${UI_ASSETS['frame_cursor_p1'] || '/assets/ui/char_select/frame_cursor_p1.png'}')`,
+      `--frame-cur-p2:url('${UI_ASSETS['frame_cursor_p2'] || '/assets/ui/char_select/frame_cursor_p2.png'}')`,
+      `--frame-cur-locked:url('${UI_ASSETS['frame_cursor_locked'] || '/assets/ui/char_select/frame_cursor_locked.png'}')`,
+      `--frame-cur-overlap:url('${UI_ASSETS['frame_cursor_overlap'] || '/assets/ui/char_select/frame_cursor_overlap.png'}')`,
+    ].join(';');
+
     const tilesHtml: string[] = [];
 
     for (const meta of CHARACTER_SELECT_CONFIG) {
@@ -434,18 +448,21 @@ export class CharacterSelectScreen {
           style="grid-row:${meta.grid_slot.row};grid-column:${meta.grid_slot.col};--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};"
           title="${escapeHtml(locName)} — ${escapeHtml(locPassive)}"
         >
-          <div class="t8-tile-bg"></div>
-          <img
-            class="t8-tile-img"
-            src="${getCharacterPortraitUrl(char)}"
-            alt="${escapeHtml(locName)}"
-            style="object-position:${meta.assets.portrait_crop_pos}"
-            draggable="false"
-          />
-          <div class="t8-tile-vignette"></div>
+          <div class="t8-tile-viewport">
+            <div class="t8-tile-bg"></div>
+            <img
+              class="t8-tile-img"
+              src="${getCharacterPortraitUrl(char)}"
+              alt="${escapeHtml(locName)}"
+              style="object-position:${meta.assets.portrait_crop_pos}"
+              draggable="false"
+            />
+            <div class="t8-tile-vignette"></div>
+            <span class="t8-tile-name">${escapeHtml(locName)}</span>
+          </div>
+          <div class="t8-tile-frame" aria-hidden="true"></div>
           ${meta.is_center_boss ? '<span class="t8-boss-crown" aria-hidden="true">👑</span>' : ''}
-          <span class="t8-tile-name">${escapeHtml(locName)}</span>
-          <div class="t8-cursor-ring"></div>
+          <div class="t8-cursor-ring" aria-hidden="true"></div>
           <span class="t8-badge-p1">P1</span>
           <span class="t8-badge-p2">${p2BadgeText}</span>
         </button>
@@ -464,14 +481,17 @@ export class CharacterSelectScreen {
           style="grid-row:${cs.grid_slot.row};grid-column:${cs.grid_slot.col};--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};"
           title="${escapeHtml(t('select.comingSoonDefault'))}"
         >
-          <div class="t8-tile-bg"></div>
-          <div class="t8-silhouette" aria-hidden="true"></div>
-          <span class="t8-new-tag">${cs.label}</span>
+          <div class="t8-tile-viewport">
+            <div class="t8-tile-bg"></div>
+            <div class="t8-silhouette" aria-hidden="true"></div>
+            <span class="t8-new-tag">${cs.label}</span>
+          </div>
+          <div class="t8-tile-frame" aria-hidden="true"></div>
         </button>
       `);
     }
 
-    // Tall 2-row Center Spine "?" RANDOM tile
+    // Tall 2-row Center Spine "?" RANDOM tile (Split Electric Blue / Blazing Crimson Steel Frame)
     tilesHtml.push(`
       <button
         id="t8-tile-random"
@@ -482,10 +502,11 @@ export class CharacterSelectScreen {
         style="grid-row:2 / span 2;grid-column:${CENTER_COL};"
         title="${escapeHtml(t('select.randomTitle'))}"
       >
-        <div class="t8-random-glow"></div>
+        <div class="t8-random-shell" aria-hidden="true"></div>
+        <div class="t8-random-glow" aria-hidden="true"></div>
         <span class="t8-random-q">?</span>
         <span class="t8-random-sub">${escapeHtml(t('select.randomSub'))}</span>
-        <div class="t8-cursor-ring"></div>
+        <div class="t8-cursor-ring" aria-hidden="true"></div>
         <span class="t8-badge-p1">P1</span>
         <span class="t8-badge-p2">${p2BadgeText}</span>
       </button>
@@ -501,7 +522,7 @@ export class CharacterSelectScreen {
           style="--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};--cat-accent:${cat.accentColor};"
           title="${escapeHtml(t('select.legendFilterTitle', { label: primary }))}"
         >
-          <span class="t8-legend-swatch"></span>
+          <span class="t8-legend-swatch" aria-hidden="true"></span>
           <span class="t8-legend-text">
             <strong>${escapeHtml(primary)}</strong>
             <small>${escapeHtml(secondary)}</small>
@@ -511,20 +532,23 @@ export class CharacterSelectScreen {
     }).join('');
 
     this.host.innerHTML = `
-      <div class="t8-select-screen" id="t8-select-screen">
-        <!-- LAYER 0: Cinematic Dark Backdrop + Dual Smoky Crimson Glows + 60 FPS Embers -->
+      <div class="t8-select-screen ${opts.variant === 'ONLINE_ROOM' ? 'is-online-room' : ''}" id="t8-select-screen" style="${frameVarsStyle}">
+        <!-- LAYER 0: Stormy Rooftop Stage Backdrop + Dual Blue/Red Lightning + 60 FPS Storm Sparks -->
         <div class="t8-backdrop">
+          <img class="t8-stage-bg-img" src="${bgSelectUrl}" alt="" draggable="false" />
           <div class="t8-smoke-glow t8-glow-p1"></div>
           <div class="t8-smoke-glow t8-glow-p2"></div>
           <canvas id="t8-ember-canvas" class="t8-ember-canvas" width="1280" height="720"></canvas>
           <div class="t8-vignette"></div>
         </div>
 
-        <!-- LAYER 1: Top Header (~9% height) -->
+        <!-- LAYER 1: Full-Width Tekken 8 Steel Top Header -->
         <header class="t8-top-header">
           ${leftHeaderHtml}
           <div class="t8-center-logo">
-            <span class="t8-logo-main">${escapeHtml(t('app.brandMain'))}</span><span class="t8-logo-accent">${escapeHtml(t('app.brandAccent'))}</span>
+            <div class="t8-center-logo-row">
+              <span class="t8-logo-main">${escapeHtml(t('app.brandMain'))}</span><span class="t8-logo-accent">${escapeHtml(t('app.brandAccent'))}</span>
+            </div>
             <span class="t8-logo-sub" id="t8-logo-sub">
               ${escapeHtml(
                 opts.variant === 'ONLINE_ROOM'
@@ -547,13 +571,15 @@ export class CharacterSelectScreen {
             <div class="t8-ready-stamp" id="t8-ready-p1">${escapeHtml(t('select.readyStamp'))}</div>
             <div class="t8-nameplate t8-nameplate-p1" id="t8-nameplate-p1">
               <div class="t8-side-kicker" id="t8-kicker-p1">PLAYER 1</div>
-              <div class="t8-char-name" id="t8-name-p1"></div>
+              <div class="t8-name-plate-box">
+                <div class="t8-char-name" id="t8-name-p1"></div>
+              </div>
               <div class="t8-skill-line" id="t8-skills-p1"></div>
               <div class="t8-nameplate-actions" id="t8-actions-p1"></div>
             </div>
           </div>
 
-          <!-- Center VS Divider Emblem -->
+          <!-- Center Beveled Metallic VS Emblem -->
           <div class="t8-vs-emblem" aria-hidden="true">
             <div class="t8-vs-text">VS</div>
             <div class="t8-flow-hint" id="t8-flow-hint"></div>
@@ -573,7 +599,9 @@ export class CharacterSelectScreen {
             <div class="t8-ready-stamp" id="t8-ready-p2">${escapeHtml(t('select.readyStamp'))}</div>
             <div class="t8-nameplate t8-nameplate-p2" id="t8-nameplate-p2">
               <div class="t8-side-kicker" id="t8-kicker-p2">CPU</div>
-              <div class="t8-char-name" id="t8-name-p2"></div>
+              <div class="t8-name-plate-box">
+                <div class="t8-char-name" id="t8-name-p2"></div>
+              </div>
               <div class="t8-skill-line" id="t8-skills-p2"></div>
               <div class="t8-nameplate-actions" id="t8-actions-p2"></div>
             </div>
@@ -1497,14 +1525,16 @@ export class CharacterSelectScreen {
   }
 
   private spawnEmber(randomY: boolean): EmberParticle {
+    const x = Math.random() * 1280;
+    const isBlueSide = x < 640;
     return {
-      x: Math.random() * 1280,
+      x,
       y: randomY ? Math.random() * 720 : 728 + Math.random() * 40,
-      vx: (Math.random() - 0.5) * 24,
-      vy: -(24 + Math.random() * 52),
-      r: 1.2 + Math.random() * 2.6,
-      alpha: 0.28 + Math.random() * 0.58,
-      hue: 10 + Math.random() * 28,
+      vx: (Math.random() - 0.5) * 26,
+      vy: -(24 + Math.random() * 54),
+      r: 1.1 + Math.random() * 2.4,
+      alpha: 0.3 + Math.random() * 0.55,
+      hue: isBlueSide ? 196 + Math.random() * 22 : 4 + Math.random() * 22,
       phase: Math.random() * Math.PI * 2,
     };
   }

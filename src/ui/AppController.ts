@@ -2,8 +2,6 @@ import { ARENAS, ARENA_MAP } from '../data/arenas';
 import { UI_ASSETS } from '../data/bundledAssets';
 import {
   getCharacterPortraitUrl,
-  getCharacterSpriteUrl,
-  getWeaponSpriteUrl,
   ROSTER,
   ROSTER_MAP,
 } from '../data/roster';
@@ -26,8 +24,6 @@ import {
   getArenaName,
   getCharName,
   getCharSkillName,
-  getCharTitle,
-  getCharWeaponDesc,
   getLang,
   localizeRuntimeText,
   onLangChange,
@@ -1717,7 +1713,7 @@ export class AppController {
   }
 
   // ===========================================================================
-  // SCREEN 4: ONLINE PvP HUB (CREATE ROOM / JOIN CODE / QUICK MATCH)
+  // SCREEN 4: TEKKEN 8 ONLINE PvP LOBBY (NO FIGHTER PICKER IN PROFILE)
   // ===========================================================================
   public showOnlineHub(): void {
     this.stopBattleLoop();
@@ -1739,141 +1735,194 @@ export class AppController {
     void this.ensureOnlineConnected();
 
     const lang = getLang();
-    const hero = ROSTER_MAP[this.onlineCharId] || ROSTER[0];
-    const heroName = getCharName(hero);
-    const heroTitle = getCharTitle(hero);
-    const heroWeapon = getCharWeaponDesc(hero);
-    const heroT1 = getCharSkillName(hero, 't1');
-    const heroT2 = getCharSkillName(hero, 't2');
-
-    const weaponIcons = hero.anchors
-      .filter((a) => a.spritePath)
-      .map(
-        (a) =>
-          `<img class="preview-weapon-thumb" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${this.escapeHtml(a.weaponName)}" title="${this.escapeHtml(a.weaponName)}" />`
-      )
-      .join('');
     const ping = this.formatPingBadgeText();
+    const bgUrl =
+      UI_ASSETS['bg_online_lobby_16x9'] || '/assets/ui/online_lobby/bg_online_lobby_16x9.png';
+    const btnRedUrl =
+      UI_ASSETS['online_btn_red'] || '/assets/ui/online_lobby/online_btn_red.png';
+    const btnBlueUrl =
+      UI_ASSETS['online_btn_blue'] || '/assets/ui/online_lobby/online_btn_blue.png';
+    const btnSilverUrl =
+      UI_ASSETS['online_btn_silver'] || '/assets/ui/online_lobby/online_btn_silver.png';
 
     this.stageFrame.innerHTML = `
-      <div class="online-hub-screen">
-        <div class="bronze-panel select-header">
-          <button id="btn-online-back-title" class="btn-bronze">${this.escapeHtml(t('online.backHome'))}</button>
-          <h1>${this.escapeHtml(t('online.hubTitle'))}</h1>
-          <div class="online-header-right">
-            <button id="btn-online-lang" class="btn-bronze" style="padding:5px 10px;font-size:11px" title="${this.escapeHtml(t('menu.langSwitchTitle'))}">
-              🌐 <span class="${lang === 'vi' ? 't8-lang-on' : ''}">VI</span>/<span class="${lang === 'en' ? 't8-lang-on' : ''}">EN</span>
-            </button>
-            <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
-            <button id="btn-online-reconnect" class="btn-bronze" style="padding:5px 10px;font-size:11px">${this.escapeHtml(t('online.reconnect'))}</button>
-          </div>
+      <div class="t8o-screen">
+        <!-- Stormy Ruined City Backdrop (Crimson Left / Electric Blue Right) -->
+        <div class="t8o-bg-layer" aria-hidden="true">
+          <img class="t8o-bg-img" src="${bgUrl}" alt="" draggable="false" />
+          <div class="t8o-bg-vignette"></div>
         </div>
 
-        <div class="online-hub-grid">
-          <!-- Left Column: Warrior Profile & Quick Fighter Pick -->
-          <div class="bronze-panel online-profile-panel">
-            <div class="online-section-title">${this.escapeHtml(t('online.profileTitle'))}</div>
-            <label class="online-input-label" for="online-name-input">${this.escapeHtml(t('online.nameLabel'))}</label>
-            <input
-              id="online-name-input"
-              class="online-text-input"
-              type="text"
-              maxlength="18"
-              value="${this.escapeHtml(this.onlinePlayerName)}"
-              placeholder="${this.escapeHtml(t('online.namePlaceholder'))}"
-            />
-
-            <div class="online-hero-showcase">
-              <div class="preview-sprite-box" style="height:175px;flex:none">
-                <img class="preview-char-img" style="max-height:170px" src="${getCharacterSpriteUrl(hero)}" alt="${this.escapeHtml(heroName)}" />
-                ${weaponIcons ? `<div class="preview-weapons-dock">${weaponIcons}</div>` : ''}
-              </div>
-              <div class="online-hero-meta">
-                <div class="preview-char-name" style="font-size:20px">${this.escapeHtml(heroName)}</div>
-                <div class="preview-char-title">${this.escapeHtml(heroTitle)} • ${hero.folder}</div>
-                <div class="preview-weapon">⚔ ${this.escapeHtml(heroWeapon)}</div>
-                <div class="preview-skills" style="border-top:none;padding-top:2px">
-                  <div><b>${this.escapeHtml(t('online.skill1Short'))}</b> ${this.escapeHtml(heroT1)}</div>
-                  <div><b>${this.escapeHtml(t('online.ultiShort'))}</b> ${this.escapeHtml(heroT2)}</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="online-mini-roster-label">${this.escapeHtml(t('online.quickPickLabel'))}</div>
-            <div class="online-mini-roster">
-              ${ROSTER.map((c) => {
-                const cName = getCharName(c);
-                return `
-                  <button
-                    class="char-tile online-mini-tile ${c.character_id === this.onlineCharId ? 'sel-p1' : ''}"
-                    data-hub-char="${c.character_id}"
-                    title="${this.escapeHtml(cName)}"
-                  >
-                    <img src="${getCharacterPortraitUrl(c)}" alt="${this.escapeHtml(cName)}" />
-                    <div class="char-tile-name">${this.escapeHtml(cName)}</div>
-                  </button>
-                `;
-              }).join('')}
-            </div>
+        <!-- Top Steel Header Bar -->
+        <header class="t8o-header">
+          <div class="t8o-header-left">
+            <button id="btn-online-back-title" class="t8o-pill-btn">
+              <span class="t8o-unskew">◀ ${this.escapeHtml(t('online.backHome'))}</span>
+            </button>
           </div>
 
-          <!-- Right Column: Matchmaking, Create Room, Join by Code -->
-          <div class="bronze-panel online-actions-panel">
-            <div class="online-section-title">${this.escapeHtml(t('online.actionsTitle'))}</div>
-            <div id="online-error-banner" class="online-error-banner ${this.onlineError ? 'visible' : ''}">
-              ${this.onlineError ? `⚠ ${this.escapeHtml(localizeRuntimeText(this.onlineError))}` : ''}
-            </div>
+          <div class="t8o-title-crest">
+            <h1>${this.escapeHtml(t('online.hubTitle'))}</h1>
+          </div>
 
-            <div class="online-action-card highlight">
-              <div class="online-card-info">
-                <h3>${this.escapeHtml(t('online.quickMatchTitle'))}</h3>
-                <p>${this.escapeHtml(t('online.quickMatchDesc'))}</p>
+          <div class="t8o-header-right">
+            <button
+              id="btn-online-lang"
+              class="t8o-pill-btn t8o-lang-pill"
+              title="${this.escapeHtml(t('menu.langSwitchTitle'))}"
+            >
+              <span class="t8o-unskew">
+                <span class="${lang === 'vi' ? 't8-lang-on' : ''}">VI</span>
+                <span class="t8o-lang-sep">/</span>
+                <span class="${lang === 'en' ? 't8-lang-on' : ''}">EN</span>
+              </span>
+            </button>
+            <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
+            <button id="btn-online-reconnect" class="t8o-pill-btn">
+              <span class="t8o-unskew">↻ ${this.escapeHtml(t('online.reconnect'))}</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Main 2-Column Carbon-Steel Grid -->
+        <main class="t8o-grid">
+          <!-- Left Column: Warrior Profile (Display Name Only) + Online Server -->
+          <div class="t8o-left-col">
+            <!-- Panel 1: Warrior Profile (Fighter selector removed cleanly) -->
+            <section class="t8o-panel t8o-panel-red t8o-profile-panel">
+              <div class="t8o-panel-crest is-red">
+                <span>${this.escapeHtml(t('online.profileTitle'))}</span>
               </div>
-              <button id="btn-online-quick" class="btn-gold online-card-btn">${this.escapeHtml(t('online.quickMatchBtn'))}</button>
-            </div>
+              <div class="t8o-panel-body">
+                <label class="t8o-field-label" for="online-name-input">
+                  ${this.escapeHtml(t('online.nameLabel'))}
+                </label>
+                <input
+                  id="online-name-input"
+                  class="t8o-input"
+                  type="text"
+                  maxlength="18"
+                  value="${this.escapeHtml(this.onlinePlayerName)}"
+                  placeholder="${this.escapeHtml(t('online.namePlaceholder'))}"
+                />
 
-            <div class="online-action-card">
-              <div class="online-card-info">
-                <h3>${this.escapeHtml(t('online.createRoomTitle'))}</h3>
-                <p>${t('online.createRoomDesc', { stageCount: ARENAS.length })}</p>
-              </div>
-              <button id="btn-online-create" class="btn-bronze online-card-btn">${this.escapeHtml(t('online.createRoomBtn'))}</button>
-            </div>
-
-            <div class="online-action-card">
-              <div class="online-card-info">
-                <h3>${this.escapeHtml(t('online.joinRoomTitle'))}</h3>
-                <p>${this.escapeHtml(t('online.joinRoomDesc'))}</p>
-                <div class="online-join-row">
-                  <input
-                    id="online-room-code"
-                    class="online-code-input"
-                    type="text"
-                    maxlength="8"
-                    placeholder="${this.escapeHtml(t('online.joinPlaceholder'))}"
-                  />
-                  <button id="btn-online-join" class="btn-gold online-join-btn">${this.escapeHtml(t('online.joinRoomBtn'))}</button>
+                <div class="t8o-profile-note">
+                  <div class="t8o-profile-note-kicker">
+                    <span class="t8o-note-dot" aria-hidden="true"></span>
+                    ${this.escapeHtml(t('online.profileReadyTitle'))}
+                  </div>
+                  <p>${this.escapeHtml(
+                    t('online.profileReadyDesc', {
+                      characterCount: ROSTER.length,
+                      stageCount: ARENAS.length,
+                    })
+                  )}</p>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div class="online-server-box">
-              <div class="online-server-label">${this.escapeHtml(t('online.serverBoxTitle'))}</div>
-              <div class="online-join-row">
+            <!-- Panel 2: Online Server -->
+            <section class="t8o-panel t8o-panel-blue t8o-server-panel">
+              <div class="t8o-panel-crest is-blue">
+                <span>${this.escapeHtml(t('online.serverBoxTitle'))}</span>
+              </div>
+              <div class="t8o-panel-body t8o-server-body">
                 <input
                   id="online-server-url"
-                  class="online-server-input"
+                  class="t8o-input t8o-input-mono"
                   type="text"
                   value="${this.escapeHtml(this.onlineClient.getConfiguredServerUrl())}"
                   placeholder="${this.escapeHtml(isNativeOfflineApp() ? t('online.serverPlaceholderNative') : t('online.serverPlaceholderWeb'))}"
                 />
-                <button id="btn-online-save-server" class="btn-bronze online-server-btn">${this.escapeHtml(t('online.connectBtn'))}</button>
+                <div class="t8o-server-btn-wrap">
+                  <button
+                    id="btn-online-save-server"
+                    class="t8o-cta-btn is-blue"
+                    style="--cta-art:url('${btnBlueUrl}')"
+                  >
+                    <span>${this.escapeHtml(t('online.connectBtn'))}</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Column: Match Modes (Quick Match / Create Room / Join Code) -->
+          <section class="t8o-panel t8o-panel-blue t8o-actions-panel">
+            <div class="t8o-panel-crest is-blue">
+              <span>${this.escapeHtml(t('online.actionsTitle'))}</span>
+            </div>
+
+            <div class="t8o-panel-body t8o-actions-body">
+              <div id="online-error-banner" class="online-error-banner t8o-error-banner ${this.onlineError ? 'visible' : ''}">
+                ${this.onlineError ? `⚠ ${this.escapeHtml(localizeRuntimeText(this.onlineError))}` : ''}
+              </div>
+
+              <!-- Row 1: Quick Match (Crimson Energy) -->
+              <div class="t8o-action-row is-red">
+                <div class="t8o-action-info">
+                  <h3>${this.escapeHtml(t('online.quickMatchTitle'))}</h3>
+                  <p>${this.escapeHtml(t('online.quickMatchDesc'))}</p>
+                </div>
+                <button
+                  id="btn-online-quick"
+                  class="t8o-cta-btn is-red"
+                  style="--cta-art:url('${btnRedUrl}')"
+                >
+                  <span>${this.escapeHtml(t('online.quickMatchBtn'))}</span>
+                </button>
+              </div>
+
+              <!-- Row 2: Create Private Room (Electric Blue) -->
+              <div class="t8o-action-row is-blue">
+                <div class="t8o-action-info">
+                  <h3>${this.escapeHtml(t('online.createRoomTitle'))}</h3>
+                  <p>${t('online.createRoomDesc', { stageCount: ARENAS.length })}</p>
+                </div>
+                <button
+                  id="btn-online-create"
+                  class="t8o-cta-btn is-silver"
+                  style="--cta-art:url('${btnSilverUrl}')"
+                >
+                  <span>${this.escapeHtml(t('online.createRoomBtn'))}</span>
+                </button>
+              </div>
+
+              <!-- Row 3: Join by Room Code (Steel Carbon + Inline Code Input) -->
+              <div class="t8o-action-row is-steel">
+                <div class="t8o-action-info">
+                  <h3>${this.escapeHtml(t('online.joinRoomTitle'))}</h3>
+                  <p>${this.escapeHtml(t('online.joinRoomDesc'))}</p>
+                </div>
+                <div class="t8o-join-controls">
+                  <input
+                    id="online-room-code"
+                    class="t8o-code-input"
+                    type="text"
+                    maxlength="8"
+                    placeholder="${this.escapeHtml(t('online.joinPlaceholder'))}"
+                  />
+                  <button
+                    id="btn-online-join"
+                    class="t8o-cta-btn is-blue t8o-cta-compact"
+                    style="--cta-art:url('${btnBlueUrl}')"
+                  >
+                    <span>${this.escapeHtml(t('online.joinRoomBtn'))}</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
+        </main>
       </div>
     `;
+
+    // Hover SFX for metallic buttons
+    this.stageFrame
+      .querySelectorAll<HTMLElement>('.t8o-cta-btn, .t8o-pill-btn')
+      .forEach((btn) => {
+        btn.addEventListener('pointerenter', () => this.audio.playSfx('ui_hover'));
+      });
 
     this.stageFrame.querySelector('#btn-online-back-title')?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
@@ -1918,15 +1967,6 @@ export class AppController {
     const nameInput = this.stageFrame.querySelector('#online-name-input') as HTMLInputElement | null;
     nameInput?.addEventListener('input', () => {
       this.saveOnlinePlayerName(nameInput.value);
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-hub-char]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        this.onlineCharId = btn.dataset.hubChar!;
-        if (nameInput) this.saveOnlinePlayerName(nameInput.value);
-        this.showOnlineHub();
-      });
     });
 
     const getPlayerName = () => this.saveOnlinePlayerName(nameInput?.value || this.onlinePlayerName);
