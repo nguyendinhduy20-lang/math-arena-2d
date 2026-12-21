@@ -16,18 +16,30 @@ import {
   getWeaponSpriteUrl,
   ROSTER_MAP,
 } from '../data/roster';
-import type { ArenaId, Difficulty, GameMode } from '../engine/types';
+import type { ArenaId, Difficulty } from '../engine/types';
+import {
+  getArenaName,
+  getArenaSubtitle,
+  getCharExtraMove,
+  getCharName,
+  getCharPassive,
+  getCharSkillName,
+  getCharTitle,
+  getCharWeaponDesc,
+  getLang,
+  localizeRuntimeText,
+  t,
+  toggleLang,
+} from '../i18n/i18n';
 import type { RoomStatePayload } from '../net/protocol';
 
 export interface CharacterSelectOfflineState {
   variant: 'OFFLINE';
-  mode: GameMode;
   p1CharId: string;
   p2CharId: string;
   arenaId: ArenaId;
   roundsToWin: number;
   difficulty: Difficulty;
-  onModeChange: (mode: GameMode) => void;
   onCharsChange: (p1CharId: string, p2CharId: string) => void;
   onArenaChange: (arenaId: ArenaId) => void;
   onRoundsChange: (roundsToWin: number) => void;
@@ -81,9 +93,9 @@ function escapeHtml(raw: string): string {
 
 /**
  * Tekken 8 AAA-inspired Character Select & Stage Select Screen (16:9 Landscape, 60 FPS).
- * Cleanly supports BOTH Offline (1P vs CPU / 2P Duel / Training) AND Online Waiting Room modes
- * with zero full-DOM remount flicker, smooth hero transitions, quadruped framing, ? Roulette,
- * 4-color interactive legend filter, keyboard + touch controls, and Step 2 Stage Select overlay.
+ * Cleanly supports BOTH Offline (VS AI Arena) AND Online Waiting Room (Online PvP) modes
+ * with zero full-DOM remount flicker, reactive VI/EN switching, smooth hero transitions,
+ * quadruped/mounted framing, ? Roulette, 4-color legend filter, and Step 2 Stage Select overlay.
  */
 export class CharacterSelectScreen {
   private host: HTMLElement;
@@ -95,7 +107,7 @@ export class CharacterSelectScreen {
   private p2CharId: string;
   private p1Locked = false;
   private p2Locked = false;
-  private activePicker: 0 | 1 = 0; // Used for touch & 1P vs CPU
+  private activePicker: 0 | 1 = 0;
   private cursorOnRandom: [boolean, boolean] = [false, false];
   private activeLegendFilter: RosterCategoryId | null = null;
   private stageOverlayOpen = false;
@@ -160,8 +172,7 @@ export class CharacterSelectScreen {
   }
 
   /**
-   * Live-updates Online Waiting Room state (opponent join, fighter change, stage/rounds change,
-   * ready toggle, ping badge, or error message) WITHOUT remounting the DOM or flickering!
+   * Live-updates Online Waiting Room state WITHOUT remounting the DOM or flickering!
    */
   public syncOnlineRoom(
     room: RoomStatePayload,
@@ -196,6 +207,105 @@ export class CharacterSelectScreen {
     if (this.infoModalOpen) this.renderInfoModalContent();
   }
 
+  /**
+   * Re-renders all localized text in-place when user toggles VI <-> EN without losing state!
+   */
+  public refreshLocale(pingBadge?: { label: string; cls: string }): void {
+    if (!this.rootEl) return;
+    const opts = this.opts;
+    if (opts.variant === 'ONLINE_ROOM' && pingBadge) {
+      opts.pingBadge = pingBadge;
+      this.updatePingBadge(pingBadge);
+    }
+
+    const backBtn = this.rootEl.querySelector('#t8-btn-back');
+    if (backBtn) {
+      backBtn.textContent = opts.variant === 'ONLINE_ROOM' ? t('select.leaveRoom') : t('select.back');
+    }
+    const roomLbl = this.rootEl.querySelector('.t8-room-lbl');
+    if (roomLbl) roomLbl.textContent = t('select.roomCode');
+    const copyBtn = this.rootEl.querySelector('#t8-btn-copy-code');
+    if (copyBtn) copyBtn.setAttribute('title', t('select.copyCodeTitle'));
+
+    const logoMain = this.rootEl.querySelector('.t8-logo-main');
+    if (logoMain) logoMain.textContent = t('app.brandMain');
+    const logoSub = this.rootEl.querySelector('#t8-logo-sub');
+    if (logoSub) {
+      logoSub.textContent =
+        opts.variant === 'ONLINE_ROOM'
+          ? t('select.subtitleOnline')
+          : t('select.subtitleOffline', { count: CHARACTER_SELECT_CONFIG.length });
+    }
+
+    const currentArena =
+      ARENA_MAP[opts.variant === 'ONLINE_ROOM' ? opts.room.arenaId : opts.arenaId] || ARENAS[0];
+    const stageBtn = this.rootEl.querySelector('#t8-btn-stage');
+    if (stageBtn) stageBtn.setAttribute('title', t('select.stageBtnTitle'));
+    const stageShort = this.rootEl.querySelector('#t8-stage-short');
+    if (stageShort) stageShort.textContent = getArenaName(currentArena);
+
+    const infoBtn = this.rootEl.querySelector('#t8-btn-info');
+    if (infoBtn) {
+      infoBtn.textContent = opts.variant === 'ONLINE_ROOM' ? t('select.infoBtnShort') : t('select.infoBtn');
+    }
+
+    const langBtn = this.rootEl.querySelector('#t8-btn-lang');
+    if (langBtn) {
+      const lang = getLang();
+      langBtn.innerHTML = `🌐 <span class="${lang === 'vi' ? 't8-lang-on' : ''}">VI</span>/<span class="${lang === 'en' ? 't8-lang-on' : ''}">EN</span>`;
+      langBtn.setAttribute('title', t('menu.langSwitchTitle'));
+    }
+
+    // Update ready stamps & waiting overlay
+    const r1 = this.rootEl.querySelector('#t8-ready-p1');
+    const r2 = this.rootEl.querySelector('#t8-ready-p2');
+    if (r1) r1.textContent = t('select.readyStamp');
+    if (r2) r2.textContent = t('select.readyStamp');
+    const waitTitle = this.rootEl.querySelector('.t8-wait-title');
+    if (waitTitle) waitTitle.textContent = t('select.waitingOpponent');
+
+    // Update all roster tiles & random tile
+    this.rootEl.querySelectorAll<HTMLElement>('.t8-tile[data-char-id]').forEach((tile) => {
+      const cid = tile.dataset.charId!;
+      const char = ROSTER_MAP[cid];
+      const meta = CHARACTER_SELECT_MAP[cid];
+      if (!char || !meta) return;
+      const locName = getCharName(char);
+      const locPassive = getCharPassive(cid, meta.skills_preview.passive);
+      tile.setAttribute('title', `${locName} — ${locPassive}`);
+      const nameEl = tile.querySelector('.t8-tile-name');
+      if (nameEl) nameEl.textContent = locName;
+      const imgEl = tile.querySelector<HTMLImageElement>('.t8-tile-img');
+      if (imgEl) imgEl.alt = locName;
+    });
+
+    const randTile = this.rootEl.querySelector('#t8-tile-random');
+    if (randTile) {
+      randTile.setAttribute('title', t('select.randomTitle'));
+      const randSub = randTile.querySelector('.t8-random-sub');
+      if (randSub) randSub.textContent = t('select.randomSub');
+    }
+
+    // Update 4-color legend items
+    this.rootEl.querySelectorAll<HTMLElement>('[data-legend-cat]').forEach((btn) => {
+      const catId = btn.dataset.legendCat as RosterCategoryId;
+      const primary = t(`categories.${catId}.primary`);
+      const secondary = t(`categories.${catId}.secondary`);
+      btn.setAttribute('title', t('select.legendFilterTitle', { label: primary }));
+      const st = btn.querySelector('strong');
+      const sm = btn.querySelector('small');
+      if (st) st.textContent = primary;
+      if (sm) sm.textContent = secondary;
+    });
+
+    this.updateShowcase(0, false);
+    this.updateShowcase(1, false);
+    this.updateFlowHints();
+    if (opts.variant === 'ONLINE_ROOM') this.updateOnlineHeaderAndStatus();
+    if (this.stageOverlayOpen) this.renderStageOverlayContent();
+    if (this.infoModalOpen) this.renderInfoModalContent();
+  }
+
   public updatePingBadge(pingBadge: { label: string; cls: string }): void {
     if (!this.rootEl) return;
     const el = this.rootEl.querySelector('#online-ping-badge') as HTMLElement | null;
@@ -208,7 +318,7 @@ export class CharacterSelectScreen {
   public setOnlineError(msg: string): void {
     if (this.opts.variant === 'ONLINE_ROOM') {
       this.opts.onlineError = msg;
-      if (msg) this.showToast(`⚠ ${msg}`);
+      if (msg) this.showToast(`⚠ ${localizeRuntimeText(msg)}`);
     }
   }
 
@@ -250,31 +360,33 @@ export class CharacterSelectScreen {
 
   private mount(): void {
     const opts = this.opts;
+    const lang = getLang();
     const currentArena =
       ARENA_MAP[opts.variant === 'ONLINE_ROOM' ? opts.room.arenaId : opts.arenaId] || ARENAS[0];
     const currentRounds =
       opts.variant === 'ONLINE_ROOM' ? opts.room.roundsToWin : opts.roundsToWin;
     const roundsLabel = currentRounds === 1 ? 'Bo1' : currentRounds === 3 ? 'Bo5' : 'Bo3';
+    const langBtnHtml = `<button id="t8-btn-lang" class="t8-hdr-btn t8-lang-hdr-btn" title="${escapeHtml(t('menu.langSwitchTitle'))}">🌐 <span class="${lang === 'vi' ? 't8-lang-on' : ''}">VI</span>/<span class="${lang === 'en' ? 't8-lang-on' : ''}">EN</span></button>`;
 
     const leftHeaderHtml =
       opts.variant === 'ONLINE_ROOM'
         ? `
         <div class="t8-header-group">
-          <button id="t8-btn-back" class="t8-hdr-btn">← RỜI PHÒNG</button>
+          <button id="t8-btn-back" class="t8-hdr-btn">${escapeHtml(t('select.leaveRoom'))}</button>
           <div class="t8-room-pill">
-            <span class="t8-room-lbl">MÃ PHÒNG</span>
+            <span class="t8-room-lbl">${escapeHtml(t('select.roomCode'))}</span>
             <strong id="room-code-value">${escapeHtml(opts.room.roomCode)}</strong>
-            <button id="t8-btn-copy-code" class="t8-copy-btn" title="Sao chép mã phòng">📋</button>
+            <button id="t8-btn-copy-code" class="t8-copy-btn" title="${escapeHtml(t('select.copyCodeTitle'))}">📋</button>
           </div>
           <div id="online-ping-badge" class="${opts.pingBadge.cls}">${opts.pingBadge.label}</div>
         </div>
       `
         : `
         <div class="t8-header-group">
-          <button id="t8-btn-back" class="t8-hdr-btn">← QUAY LẠI</button>
+          <button id="t8-btn-back" class="t8-hdr-btn">${escapeHtml(t('select.back'))}</button>
           <div class="t8-picker-pill" id="t8-picker-pill">
             <button class="t8-pick-tab active" id="t8-tab-p1" data-pick-slot="0">P1</button>
-            <button class="t8-pick-tab" id="t8-tab-p2" data-pick-slot="1">${opts.mode === 'VS_P2' ? 'P2' : 'CPU'}</button>
+            <button class="t8-pick-tab" id="t8-tab-p2" data-pick-slot="1">CPU</button>
           </div>
         </div>
       `;
@@ -283,27 +395,26 @@ export class CharacterSelectScreen {
       opts.variant === 'ONLINE_ROOM'
         ? `
         <div class="t8-header-group t8-header-right">
-          <button id="t8-btn-stage" class="t8-hdr-btn" title="Chọn sân đấu & thể thức">
-            🏟 <span id="t8-stage-short">${escapeHtml(currentArena.name)}</span> • <span id="t8-rounds-short">${roundsLabel}</span>
+          ${langBtnHtml}
+          <button id="t8-btn-stage" class="t8-hdr-btn" title="${escapeHtml(t('select.stageBtnTitle'))}">
+            🏟 <span id="t8-stage-short">${escapeHtml(getArenaName(currentArena))}</span> • <span id="t8-rounds-short">${roundsLabel}</span>
           </button>
-          <button id="t8-btn-info" class="t8-hdr-btn">ℹ CHIÊU</button>
-          <button id="btn-online-ready" class="t8-ready-btn">⚔ SẴN SÀNG!</button>
+          <button id="t8-btn-info" class="t8-hdr-btn">${escapeHtml(t('select.infoBtnShort'))}</button>
+          <button id="btn-online-ready" class="t8-ready-btn">${escapeHtml(t('select.readyBtn'))}</button>
         </div>
       `
         : `
         <div class="t8-header-group t8-header-right">
-          <div class="t8-mode-toggle" id="t8-mode-toggle">
-            <button class="t8-mode-btn ${opts.mode !== 'VS_P2' ? 'active' : ''}" data-t8-mode="VS_AI">1P vs CPU</button>
-            <button class="t8-mode-btn ${opts.mode === 'VS_P2' ? 'active' : ''}" data-t8-mode="VS_P2">2P ĐỐI KHÁNG</button>
-          </div>
-          <button id="t8-btn-stage" class="t8-hdr-btn" title="Chọn sàn đấu & thể thức">
-            🏟 <span id="t8-stage-short">${escapeHtml(currentArena.name)}</span>
+          ${langBtnHtml}
+          <button id="t8-btn-stage" class="t8-hdr-btn" title="${escapeHtml(t('select.stageBtnTitle'))}">
+            🏟 <span id="t8-stage-short">${escapeHtml(getArenaName(currentArena))}</span>
           </button>
-          <button id="t8-btn-info" class="t8-hdr-btn">ℹ CHIÊU THỨC</button>
+          <button id="t8-btn-info" class="t8-hdr-btn">${escapeHtml(t('select.infoBtn'))}</button>
         </div>
       `;
 
-    // Build all 38 playable tiles + 5 coming-soon tiles + 1 tall 2-row "?" center tile
+    const p2BadgeText = opts.variant === 'ONLINE_ROOM' ? 'P2' : 'CPU';
+
     const tilesHtml: string[] = [];
 
     for (const meta of CHARACTER_SELECT_CONFIG) {
@@ -311,6 +422,8 @@ export class CharacterSelectScreen {
       if (!char) continue;
       const cat = CATEGORY_MAP[meta.category];
       const bossCls = meta.is_center_boss ? 'is-boss' : '';
+      const locName = getCharName(char);
+      const locPassive = getCharPassive(meta.character_id, meta.skills_preview.passive);
       tilesHtml.push(`
         <button
           class="t8-tile ${bossCls}"
@@ -319,22 +432,22 @@ export class CharacterSelectScreen {
           data-row="${meta.grid_slot.row}"
           data-col="${meta.grid_slot.col}"
           style="grid-row:${meta.grid_slot.row};grid-column:${meta.grid_slot.col};--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};"
-          title="${escapeHtml(char.name)} — ${escapeHtml(meta.skills_preview.passive)}"
+          title="${escapeHtml(locName)} — ${escapeHtml(locPassive)}"
         >
           <div class="t8-tile-bg"></div>
           <img
             class="t8-tile-img"
             src="${getCharacterPortraitUrl(char)}"
-            alt="${escapeHtml(char.name)}"
+            alt="${escapeHtml(locName)}"
             style="object-position:${meta.assets.portrait_crop_pos}"
             draggable="false"
           />
           <div class="t8-tile-vignette"></div>
           ${meta.is_center_boss ? '<span class="t8-boss-crown" aria-hidden="true">👑</span>' : ''}
-          <span class="t8-tile-name">${escapeHtml(char.name)}</span>
+          <span class="t8-tile-name">${escapeHtml(locName)}</span>
           <div class="t8-cursor-ring"></div>
           <span class="t8-badge-p1">P1</span>
-          <span class="t8-badge-p2">${opts.variant === 'ONLINE_ROOM' || opts.mode === 'VS_P2' ? 'P2' : 'CPU'}</span>
+          <span class="t8-badge-p2">${p2BadgeText}</span>
         </button>
       `);
     }
@@ -349,7 +462,7 @@ export class CharacterSelectScreen {
           data-row="${cs.grid_slot.row}"
           data-col="${cs.grid_slot.col}"
           style="grid-row:${cs.grid_slot.row};grid-column:${cs.grid_slot.col};--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};"
-          title="${escapeHtml(cs.tooltip)}"
+          title="${escapeHtml(t('select.comingSoonDefault'))}"
         >
           <div class="t8-tile-bg"></div>
           <div class="t8-silhouette" aria-hidden="true"></div>
@@ -367,33 +480,35 @@ export class CharacterSelectScreen {
         data-row="2"
         data-col="${CENTER_COL}"
         style="grid-row:2 / span 2;grid-column:${CENTER_COL};"
-        title="Chọn ngẫu nhiên tướng (Roulette)"
+        title="${escapeHtml(t('select.randomTitle'))}"
       >
         <div class="t8-random-glow"></div>
         <span class="t8-random-q">?</span>
-        <span class="t8-random-sub">RANDOM</span>
+        <span class="t8-random-sub">${escapeHtml(t('select.randomSub'))}</span>
         <div class="t8-cursor-ring"></div>
         <span class="t8-badge-p1">P1</span>
-        <span class="t8-badge-p2">${opts.variant === 'ONLINE_ROOM' || opts.mode === 'VS_P2' ? 'P2' : 'CPU'}</span>
+        <span class="t8-badge-p2">${p2BadgeText}</span>
       </button>
     `);
 
-    const legendHtml = ROSTER_CATEGORIES.map(
-      (cat) => `
+    const legendHtml = ROSTER_CATEGORIES.map((cat) => {
+      const primary = t(`categories.${cat.id}.primary`);
+      const secondary = t(`categories.${cat.id}.secondary`);
+      return `
         <button
           class="t8-legend-item"
           data-legend-cat="${cat.id}"
           style="--cat-start:${cat.gradStart};--cat-end:${cat.gradEnd};--cat-accent:${cat.accentColor};"
-          title="Chạm để lọc nổi bật nhóm ${cat.labelVi}"
+          title="${escapeHtml(t('select.legendFilterTitle', { label: primary }))}"
         >
           <span class="t8-legend-swatch"></span>
           <span class="t8-legend-text">
-            <strong>${cat.labelEn}</strong>
-            <small>${cat.labelVi}</small>
+            <strong>${escapeHtml(primary)}</strong>
+            <small>${escapeHtml(secondary)}</small>
           </span>
         </button>
-      `
-    ).join('');
+      `;
+    }).join('');
 
     this.host.innerHTML = `
       <div class="t8-select-screen" id="t8-select-screen">
@@ -409,15 +524,19 @@ export class CharacterSelectScreen {
         <header class="t8-top-header">
           ${leftHeaderHtml}
           <div class="t8-center-logo">
-            <span class="t8-logo-main">TOÁN CHIẾN</span><span class="t8-logo-accent">2D</span>
+            <span class="t8-logo-main">${escapeHtml(t('app.brandMain'))}</span><span class="t8-logo-accent">${escapeHtml(t('app.brandAccent'))}</span>
             <span class="t8-logo-sub" id="t8-logo-sub">
-              ${opts.variant === 'ONLINE_ROOM' ? 'ONLINE PvP • CHỌN CHIẾN BINH' : `CHỌN ĐẤU SĨ • ${CHARACTER_SELECT_CONFIG.length} TƯỚNG`}
+              ${escapeHtml(
+                opts.variant === 'ONLINE_ROOM'
+                  ? t('select.subtitleOnline')
+                  : t('select.subtitleOffline', { count: CHARACTER_SELECT_CONFIG.length })
+              )}
             </span>
           </div>
           ${rightHeaderHtml}
         </header>
 
-        <!-- LAYER 2: Symmetrical P1 vs P2 Hero Showcase (Extends cleanly behind top of grid) -->
+        <!-- LAYER 2: Symmetrical P1 vs P2 Hero Showcase -->
         <section class="t8-hero-showcase">
           <!-- Left Hero (P1) -->
           <div class="t8-hero-side t8-hero-p1" id="t8-hero-p1">
@@ -425,7 +544,7 @@ export class CharacterSelectScreen {
               <img class="t8-hero-sprite" id="t8-sprite-p1" src="" alt="" draggable="false" />
             </div>
             <div class="t8-hero-flash" id="t8-flash-p1"></div>
-            <div class="t8-ready-stamp" id="t8-ready-p1">READY</div>
+            <div class="t8-ready-stamp" id="t8-ready-p1">${escapeHtml(t('select.readyStamp'))}</div>
             <div class="t8-nameplate t8-nameplate-p1" id="t8-nameplate-p1">
               <div class="t8-side-kicker" id="t8-kicker-p1">PLAYER 1</div>
               <div class="t8-char-name" id="t8-name-p1"></div>
@@ -440,18 +559,18 @@ export class CharacterSelectScreen {
             <div class="t8-flow-hint" id="t8-flow-hint"></div>
           </div>
 
-          <!-- Right Hero (P2 / CPU) -->
+          <!-- Right Hero (CPU / Online P2) -->
           <div class="t8-hero-side t8-hero-p2" id="t8-hero-p2">
             <div class="t8-hero-stage" id="t8-stage-p2">
               <img class="t8-hero-sprite" id="t8-sprite-p2" src="" alt="" draggable="false" />
             </div>
             <div class="t8-hero-waiting" id="t8-waiting-p2" style="display:none">
               <div class="t8-wait-icon">⚔</div>
-              <div class="t8-wait-title">ĐANG CHỜ ĐỐI THỦ VÀO PHÒNG</div>
+              <div class="t8-wait-title">${escapeHtml(t('select.waitingOpponent'))}</div>
               <div class="t8-wait-code" id="t8-wait-code"></div>
             </div>
             <div class="t8-hero-flash" id="t8-flash-p2"></div>
-            <div class="t8-ready-stamp" id="t8-ready-p2">READY</div>
+            <div class="t8-ready-stamp" id="t8-ready-p2">${escapeHtml(t('select.readyStamp'))}</div>
             <div class="t8-nameplate t8-nameplate-p2" id="t8-nameplate-p2">
               <div class="t8-side-kicker" id="t8-kicker-p2">CPU</div>
               <div class="t8-char-name" id="t8-name-p2"></div>
@@ -471,10 +590,10 @@ export class CharacterSelectScreen {
           </footer>
         </section>
 
-        <!-- Subtle Toast Feedback (Coming Soon / Copy / Error) -->
+        <!-- Subtle Toast Feedback -->
         <div class="t8-toast" id="t8-toast"></div>
 
-        <!-- STEP 2: Tekken 8 Stage & Match Options Overlay (8 Arenas 4×2 + Bo1/Bo3/Bo5 + AI Diff) -->
+        <!-- STEP 2: Tekken 8 Stage & Match Options Overlay -->
         <div class="t8-modal-backdrop" id="t8-stage-modal">
           <div class="t8-stage-panel" id="t8-stage-panel"></div>
         </div>
@@ -490,14 +609,13 @@ export class CharacterSelectScreen {
     this.wireEvents();
     this.initEmberCanvas();
 
-    // Render initial Showcase, Cursors & Status cleanly
     this.updateShowcase(0, false);
     this.updateShowcase(1, false);
     this.updateGridCursors();
     this.updateFlowHints();
     if (opts.variant === 'ONLINE_ROOM') {
       this.updateOnlineHeaderAndStatus();
-      if (opts.onlineError) this.showToast(`⚠ ${opts.onlineError}`);
+      if (opts.onlineError) this.showToast(`⚠ ${localizeRuntimeText(opts.onlineError)}`);
     }
   }
 
@@ -513,14 +631,19 @@ export class CharacterSelectScreen {
       }
     });
 
+    this.rootEl.querySelector('#t8-btn-lang')?.addEventListener('click', () => {
+      this.opts.onPlaySfx('ui_click');
+      toggleLang();
+    });
+
     this.rootEl.querySelector('#t8-btn-copy-code')?.addEventListener('click', () => {
       if (this.opts.variant !== 'ONLINE_ROOM') return;
       this.opts.onPlaySfx('ui_click');
       navigator.clipboard?.writeText(this.opts.room.roomCode).catch(() => {});
-      this.showToast(`✅ Đã sao chép mã phòng: ${this.opts.room.roomCode}`);
+      this.showToast(t('select.copiedCode', { code: this.opts.room.roomCode }));
     });
 
-    // Offline P1/P2 active picker switcher
+    // Offline P1 / CPU active picker switcher
     this.rootEl.querySelectorAll<HTMLElement>('[data-pick-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.opts.variant !== 'OFFLINE' || this.rouletteRunning) return;
@@ -535,40 +658,16 @@ export class CharacterSelectScreen {
       });
     });
 
-    // Offline Mode Quick Toggle (1P vs CPU / 2P ĐỐI KHÁNG)
-    this.rootEl.querySelectorAll<HTMLElement>('[data-t8-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (this.opts.variant !== 'OFFLINE') return;
-        this.opts.onPlaySfx('ui_click');
-        const nextMode = btn.dataset.t8Mode as GameMode;
-        this.opts.mode = nextMode;
-        this.opts.onModeChange(nextMode);
-        this.rootEl?.querySelectorAll<HTMLElement>('[data-t8-mode]').forEach((b) => {
-          b.classList.toggle('active', b.dataset.t8Mode === nextMode);
-        });
-        const tabP2 = this.rootEl?.querySelector('#t8-tab-p2');
-        if (tabP2) tabP2.textContent = nextMode === 'VS_P2' ? 'P2' : 'CPU';
-        this.rootEl?.querySelectorAll('.t8-badge-p2').forEach((el) => {
-          el.textContent = nextMode === 'VS_P2' ? 'P2' : 'CPU';
-        });
-        this.updateShowcase(1, false);
-        this.updateFlowHints();
-      });
-    });
-
-    // Stage Select Header button
     this.rootEl.querySelector('#t8-btn-stage')?.addEventListener('click', () => {
       this.opts.onPlaySfx('ui_click');
       this.openStageOverlay();
     });
 
-    // Fighter Info Modal button
     this.rootEl.querySelector('#t8-btn-info')?.addEventListener('click', () => {
       this.opts.onPlaySfx('ui_click');
       this.openInfoModal();
     });
 
-    // Online Ready toggle button
     this.rootEl.querySelector('#btn-online-ready')?.addEventListener('click', () => {
       if (this.opts.variant !== 'ONLINE_ROOM') return;
       const mySlot = this.opts.room.yourSlot;
@@ -577,7 +676,6 @@ export class CharacterSelectScreen {
       this.opts.onUpdateLoadout({ ready: !currentlyReady });
     });
 
-    // Portrait tiles click
     this.rootEl.querySelectorAll<HTMLElement>('[data-char-id]').forEach((tile) => {
       tile.addEventListener('click', () => {
         const cid = tile.dataset.charId!;
@@ -585,21 +683,18 @@ export class CharacterSelectScreen {
       });
     });
 
-    // Coming Soon ("NEW") tiles click
     this.rootEl.querySelectorAll<HTMLElement>('[data-coming-soon]').forEach((tile) => {
       tile.addEventListener('click', () => {
         this.opts.onPlaySfx('ui_click');
-        const tip = tile.getAttribute('title') || 'Tướng mới — Sắp ra mắt!';
+        const tip = tile.getAttribute('title') || t('select.comingSoonDefault');
         this.showToast(`🔒 ${tip}`);
       });
     });
 
-    // Center 2-row "?" Random Roulette tile
     this.rootEl.querySelector('#t8-tile-random')?.addEventListener('click', () => {
       this.triggerRandomRoulette(this.activePicker);
     });
 
-    // Bottom 4-Color Legend Bar interactive filter
     this.rootEl.querySelectorAll<HTMLElement>('[data-legend-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.opts.onPlaySfx('ui_click');
@@ -609,7 +704,6 @@ export class CharacterSelectScreen {
       });
     });
 
-    // Clicking outside modals closes them
     this.rootEl.querySelector('#t8-info-modal')?.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) this.closeInfoModal();
     });
@@ -633,7 +727,6 @@ export class CharacterSelectScreen {
       return;
     }
 
-    // Offline Mode: Tap once to preview, tap same tile again to LOCK IN!
     const slot = this.activePicker;
     this.cursorOnRandom[slot] = false;
     const currentId = slot === 0 ? this.p1CharId : this.p2CharId;
@@ -691,7 +784,7 @@ export class CharacterSelectScreen {
       return;
     }
 
-    // BOTH P1 & P2 LOCKED -> Step 2: Cinematic Stage & Match Options Select!
+    // BOTH P1 & CPU LOCKED -> Step 2: Cinematic Stage & Match Options Select!
     this.updateFlowHints();
     const tid = window.setTimeout(() => {
       if (this.p1Locked && this.p2Locked) {
@@ -718,9 +811,6 @@ export class CharacterSelectScreen {
     this.updateFlowHints();
   }
 
-  /**
-   * 0.8s Roulette animation across 12 valid playable characters when clicking "?" Random!
-   */
   private triggerRandomRoulette(slot: 0 | 1): void {
     if (this.rouletteRunning) return;
     if (this.opts.variant === 'ONLINE_ROOM' && slot !== this.opts.room.yourSlot) return;
@@ -776,7 +866,6 @@ export class CharacterSelectScreen {
     const targetTag = (e.target as HTMLElement | null)?.tagName;
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
 
-    // Close modals with Escape
     if (e.code === 'Escape') {
       if (this.infoModalOpen) {
         this.closeInfoModal();
@@ -805,52 +894,28 @@ export class CharacterSelectScreen {
 
     if (this.infoModalOpen || this.rouletteRunning) return;
 
-    const is2P = this.opts.variant === 'OFFLINE' && this.opts.mode === 'VS_P2';
-    const myOnlineSlot: 0 | 1 = this.opts.variant === 'ONLINE_ROOM' ? this.opts.room.yourSlot : 0;
+    const slot: 0 | 1 =
+      this.opts.variant === 'ONLINE_ROOM' ? this.opts.room.yourSlot : this.activePicker;
 
-    // P1 keys: W/A/S/D + F/Space (confirm) + G (cancel)
-    // In 1P vs CPU or Online Room, Arrow keys & Enter also control the active picker for effortless desktop play!
-    if (e.code === 'KeyW') {
+    // Single primary player controls (WASD or Arrow keys + Space/Enter/F to lock + G/Backspace to unlock)
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') {
       e.preventDefault();
-      this.moveCursor(is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, -1, 0);
-    } else if (e.code === 'KeyS') {
+      this.moveCursor(slot, -1, 0);
+    } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
       e.preventDefault();
-      this.moveCursor(is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 1, 0);
-    } else if (e.code === 'KeyA') {
+      this.moveCursor(slot, 1, 0);
+    } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
       e.preventDefault();
-      this.moveCursor(is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 0, -1);
-    } else if (e.code === 'KeyD') {
+      this.moveCursor(slot, 0, -1);
+    } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
       e.preventDefault();
-      this.moveCursor(is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 0, 1);
-    } else if (e.code === 'KeyF' || e.code === 'Space') {
+      this.moveCursor(slot, 0, 1);
+    } else if (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter') {
       e.preventDefault();
-      const slot = is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker;
       if (this.cursorOnRandom[slot]) this.triggerRandomRoulette(slot);
       else this.confirmSlot(slot);
-    } else if (e.code === 'KeyG') {
+    } else if (e.code === 'KeyG' || e.code === 'Backspace') {
       e.preventDefault();
-      const slot = is2P ? 0 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker;
-      this.unlockSlot(slot);
-    } else if (e.code === 'ArrowUp') {
-      e.preventDefault();
-      this.moveCursor(is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, -1, 0);
-    } else if (e.code === 'ArrowDown') {
-      e.preventDefault();
-      this.moveCursor(is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 1, 0);
-    } else if (e.code === 'ArrowLeft') {
-      e.preventDefault();
-      this.moveCursor(is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 0, -1);
-    } else if (e.code === 'ArrowRight') {
-      e.preventDefault();
-      this.moveCursor(is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker, 0, 1);
-    } else if (e.code === 'Enter') {
-      e.preventDefault();
-      const slot = is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker;
-      if (this.cursorOnRandom[slot]) this.triggerRandomRoulette(slot);
-      else this.confirmSlot(slot);
-    } else if (e.code === 'Backspace') {
-      e.preventDefault();
-      const slot = is2P ? 1 : this.opts.variant === 'ONLINE_ROOM' ? myOnlineSlot : this.activePicker;
       this.unlockSlot(slot);
     }
   }
@@ -874,14 +939,12 @@ export class CharacterSelectScreen {
       }
     }
 
-    // Step through matrix wrapping smoothly across rows/cols, skipping Coming Soon slots
     for (let attempt = 0; attempt < GRID_COLS * GRID_ROWS; attempt++) {
       rowIdx = (rowIdx + dRow + GRID_ROWS) % GRID_ROWS;
       colIdx = (colIdx + dCol + GRID_COLS) % GRID_COLS;
       const cell = this.gridMatrix[rowIdx]?.[colIdx];
       if (!cell || cell.kind === 'coming_soon') continue;
 
-      // Avoid staying stuck between top & bottom halves of the tall 2-row "?" tile on vertical move
       if (this.cursorOnRandom[slot] && cell.kind === 'random' && dRow !== 0) {
         continue;
       }
@@ -928,7 +991,6 @@ export class CharacterSelectScreen {
     const actionsEl = this.rootEl.querySelector(`#t8-actions-${sideKey}`) as HTMLElement | null;
     const readyStamp = this.rootEl.querySelector(`#t8-ready-${sideKey}`) as HTMLElement | null;
 
-    // Online Room: waiting for Opponent P2 to join
     if (opts.variant === 'ONLINE_ROOM' && slot === 1 && !opts.room.players[1]) {
       if (stageEl) stageEl.style.display = 'none';
       if (nameplateEl) nameplateEl.style.display = 'none';
@@ -950,12 +1012,12 @@ export class CharacterSelectScreen {
     const changed = this.lastShowcaseIds[slot] !== charId;
     this.lastShowcaseIds[slot] = charId;
 
+    const locName = getCharName(char);
     if (changed || !imgEl.src) {
       imgEl.src = getCharacterSpriteUrl(char);
-      imgEl.alt = char.name;
+      imgEl.alt = locName;
     }
 
-    // Apply intelligent quadruped / compact character framing so pets & Pikachu sit cleanly at eye level!
     const flipX = slot === 1 ? -1 : 1;
     imgEl.style.setProperty('--hero-flip', String(flipX));
     imgEl.style.setProperty('--hero-scale', String(meta.assets.showcase_scale));
@@ -983,37 +1045,33 @@ export class CharacterSelectScreen {
         const isYou = opts.room.yourSlot === slot;
         const prefix = slot === 0 ? '👑 P1' : '⚔ P2';
         kickerEl.textContent = player
-          ? `${prefix} • ${player.name}${isYou ? ' (BẠN)' : ''} • ${player.rttMs} ms`
+          ? `${prefix} • ${player.name}${isYou ? ` ${t('select.youTag')}` : ''} • ${player.rttMs} ms`
           : prefix;
       } else {
-        kickerEl.textContent =
-          slot === 0
-            ? 'PLAYER 1 • PHÍM WASD'
-            : opts.mode === 'VS_P2'
-            ? 'PLAYER 2 • MŨI TÊN'
-            : opts.mode === 'TRAINING'
-            ? 'ĐỐI THỦ TẬP LUYỆN'
-            : 'CPU ĐỐI THỦ';
+        kickerEl.textContent = slot === 0 ? t('select.p1Kicker') : t('select.cpuKicker');
       }
     }
 
-    if (nameEl) nameEl.textContent = meta.display_name;
+    if (nameEl) nameEl.textContent = locName.toUpperCase();
     if (skillsEl) {
-      skillsEl.textContent = `${meta.skills_preview.passive}  •  ${meta.skills_preview.tier1}  •  ${meta.skills_preview.tier2}`;
+      const passive = getCharPassive(charId, meta.skills_preview.passive);
+      const t1 = getCharSkillName(char, 't1');
+      const t2 = getCharSkillName(char, 't2');
+      skillsEl.textContent = `${passive}  •  ${t1}  •  ${t2}`;
     }
 
     if (actionsEl) {
       if (opts.variant === 'ONLINE_ROOM') {
         actionsEl.innerHTML = '';
       } else if (locked) {
-        actionsEl.innerHTML = `<button class="t8-mini-action unlock" data-unlock-slot="${slot}">↺ ĐỔI TƯỚNG</button>`;
+        actionsEl.innerHTML = `<button class="t8-mini-action unlock" data-unlock-slot="${slot}">${escapeHtml(t('select.changeFighter'))}</button>`;
         actionsEl.querySelector('[data-unlock-slot]')?.addEventListener('click', (e) => {
           e.stopPropagation();
           this.unlockSlot(slot);
         });
-      } else if (this.activePicker === slot || opts.mode === 'VS_P2') {
-        const label = slot === 0 ? '✓ CHỐT P1' : opts.mode === 'VS_P2' ? '✓ CHỐT P2' : '✓ CHỐT CPU';
-        actionsEl.innerHTML = `<button class="t8-mini-action confirm ${sideKey}" data-confirm-slot="${slot}">${label}</button>`;
+      } else if (this.activePicker === slot) {
+        const label = slot === 0 ? t('select.confirmP1') : t('select.confirmCpu');
+        actionsEl.innerHTML = `<button class="t8-mini-action confirm ${sideKey}" data-confirm-slot="${slot}">${escapeHtml(label)}</button>`;
         actionsEl.querySelector('[data-confirm-slot]')?.addEventListener('click', (e) => {
           e.stopPropagation();
           this.confirmSlot(slot);
@@ -1077,11 +1135,11 @@ export class CharacterSelectScreen {
 
     if (hint) {
       if (this.p1Locked && this.p2Locked) {
-        hint.textContent = 'CHỌN SÀN ĐẤU!';
+        hint.textContent = t('select.flowChooseStage');
       } else if (!this.p1Locked && this.activePicker === 0) {
-        hint.textContent = 'CHẠM 2 LẦN ĐỂ CHỐT P1';
+        hint.textContent = t('select.flowConfirmP1');
       } else {
-        hint.textContent = this.opts.mode === 'VS_P2' ? 'CHẠM 2 LẦN ĐỂ CHỐT P2' : 'CHỌN ĐỐI THỦ CPU / ?';
+        hint.textContent = t('select.flowChooseCpu');
       }
     }
   }
@@ -1097,26 +1155,26 @@ export class CharacterSelectScreen {
     if (readyBtn) {
       readyBtn.classList.toggle('is-ready', myReady);
       readyBtn.textContent = myReady
-        ? '✕ HỦY SẴN SÀNG'
+        ? t('select.cancelReadyBtn')
         : bothPresent
-        ? '⚔ SẴN SÀNG!'
-        : '✓ SẴN SÀNG CHỜ';
+        ? t('select.readyBtn')
+        : t('select.readyWaitBtn');
     }
 
     const arena = ARENA_MAP[room.arenaId] || ARENAS[0];
     const rShort = room.roundsToWin === 1 ? 'Bo1' : room.roundsToWin === 3 ? 'Bo5' : 'Bo3';
     const stageEl = this.rootEl.querySelector('#t8-stage-short');
     const roundsEl = this.rootEl.querySelector('#t8-rounds-short');
-    if (stageEl) stageEl.textContent = arena.name;
+    if (stageEl) stageEl.textContent = getArenaName(arena);
     if (roundsEl) roundsEl.textContent = rShort;
 
     const hint = this.rootEl.querySelector('#t8-flow-hint') as HTMLElement | null;
     if (hint) {
       hint.textContent = !bothPresent
-        ? 'CHỜ ĐỐI THỦ...'
+        ? t('select.flowWaitingOpp')
         : room.players[0]?.ready && room.players[1]?.ready
-        ? 'KHỞI TRẬN!'
-        : 'BẤM SẴN SÀNG!';
+        ? t('select.flowLaunching')
+        : t('select.flowPressReady');
     }
   }
 
@@ -1151,7 +1209,7 @@ export class CharacterSelectScreen {
   }
 
   // ===========================================================================
-  // STEP 2: TEKKEN 8 STAGE SELECT & MATCH OPTIONS OVERLAY (8 ARENAS 4×2)
+  // STEP 2: TEKKEN 8 STAGE SELECT & MATCH OPTIONS OVERLAY (11 ARENAS)
   // ===========================================================================
   private openStageOverlay(): void {
     this.stageOverlayOpen = true;
@@ -1175,29 +1233,33 @@ export class CharacterSelectScreen {
     const selectedArenaId = opts.variant === 'ONLINE_ROOM' ? opts.room.arenaId : opts.arenaId;
     const roundsToWin = opts.variant === 'ONLINE_ROOM' ? opts.room.roundsToWin : opts.roundsToWin;
     const difficulty = opts.variant === 'ONLINE_ROOM' ? 'NORMAL' : opts.difficulty;
-    const showAiDiff = opts.variant === 'OFFLINE' && opts.mode !== 'VS_P2';
+    const showAiDiff = opts.variant === 'OFFLINE';
     const p1 = ROSTER_MAP[this.p1CharId];
     const p2 = ROSTER_MAP[this.p2CharId];
+    const p1Name = getCharName(p1);
+    const p2Name = getCharName(p2);
 
     panel.innerHTML = `
       <div class="t8-stage-header">
-        <button id="t8-stage-back" class="t8-hdr-btn">← ĐỔI TƯỚNG</button>
+        <button id="t8-stage-back" class="t8-hdr-btn">${escapeHtml(t('stage.backToFighters'))}</button>
         <div class="t8-stage-title-wrap">
-          <div class="t8-stage-kicker">BƯỚC 2 • THIẾT LẬP TRẬN ĐẤU</div>
-          <h2 class="t8-stage-title">CHỌN SÀN ĐẤU (${ARENAS.length} ĐẤU TRƯỜNG)</h2>
+          <div class="t8-stage-kicker">${escapeHtml(t('stage.kicker'))}</div>
+          <h2 class="t8-stage-title">${escapeHtml(t('stage.title', { count: ARENAS.length }))}</h2>
         </div>
         <div class="t8-stage-matchup">
-          <img src="${getCharacterPortraitUrl(p1)}" alt="${escapeHtml(p1.name)}" />
-          <span>${escapeHtml(p1.name)}</span>
+          <img src="${getCharacterPortraitUrl(p1)}" alt="${escapeHtml(p1Name)}" />
+          <span>${escapeHtml(p1Name)}</span>
           <strong class="t8-vs-mini">VS</strong>
-          <span>${escapeHtml(p2.name)}</span>
-          <img src="${getCharacterPortraitUrl(p2)}" alt="${escapeHtml(p2.name)}" />
+          <span>${escapeHtml(p2Name)}</span>
+          <img src="${getCharacterPortraitUrl(p2)}" alt="${escapeHtml(p2Name)}" />
         </div>
       </div>
 
       <div class="t8-stage-grid">
-        ${ARENAS.map(
-          (a) => `
+        ${ARENAS.map((a) => {
+          const aName = getArenaName(a);
+          const aSub = getArenaSubtitle(a);
+          return `
           <button
             class="t8-stage-card ${selectedArenaId === a.id ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
             data-arena-id="${a.id}"
@@ -1205,19 +1267,19 @@ export class CharacterSelectScreen {
           >
             <div class="t8-stage-card-shade"></div>
             <div class="t8-stage-card-info">
-              <div class="t8-stage-card-title">${escapeHtml(a.name)}</div>
-              <div class="t8-stage-card-sub">${escapeHtml(a.subtitle)}</div>
+              <div class="t8-stage-card-title">${escapeHtml(aName)}</div>
+              <div class="t8-stage-card-sub">${escapeHtml(aSub)}</div>
             </div>
-            ${selectedArenaId === a.id ? '<span class="t8-stage-check">✓ ĐÃ CHỌN</span>' : ''}
+            ${selectedArenaId === a.id ? `<span class="t8-stage-check">${escapeHtml(t('stage.selectedBadge'))}</span>` : ''}
           </button>
-        `
-        ).join('')}
+        `;
+        }).join('')}
       </div>
 
       <div class="t8-stage-footer">
         <div class="t8-stage-opts">
           <div class="t8-opt-group">
-            <span>Thể thức:</span>
+            <span>${escapeHtml(t('stage.formatLabel'))}</span>
             <button class="t8-opt-pill ${roundsToWin === 1 ? 'active' : ''}" data-rounds="1" ${isHost ? '' : 'disabled'}>Bo1</button>
             <button class="t8-opt-pill ${roundsToWin === 2 ? 'active' : ''}" data-rounds="2" ${isHost ? '' : 'disabled'}>Bo3</button>
             <button class="t8-opt-pill ${roundsToWin === 3 ? 'active' : ''}" data-rounds="3" ${isHost ? '' : 'disabled'}>Bo5</button>
@@ -1226,22 +1288,22 @@ export class CharacterSelectScreen {
             showAiDiff
               ? `
             <div class="t8-opt-group">
-              <span>Độ khó AI:</span>
-              <button class="t8-opt-pill ${difficulty === 'EASY' ? 'active' : ''}" data-diff="EASY">Dễ</button>
-              <button class="t8-opt-pill ${difficulty === 'NORMAL' ? 'active' : ''}" data-diff="NORMAL">Thường</button>
-              <button class="t8-opt-pill ${difficulty === 'HARD' ? 'active' : ''}" data-diff="HARD">Khó</button>
+              <span>${escapeHtml(t('stage.aiDiffLabel'))}</span>
+              <button class="t8-opt-pill ${difficulty === 'EASY' ? 'active' : ''}" data-diff="EASY">${escapeHtml(t('stage.diffEasy'))}</button>
+              <button class="t8-opt-pill ${difficulty === 'NORMAL' ? 'active' : ''}" data-diff="NORMAL">${escapeHtml(t('stage.diffNormal'))}</button>
+              <button class="t8-opt-pill ${difficulty === 'HARD' ? 'active' : ''}" data-diff="HARD">${escapeHtml(t('stage.diffHard'))}</button>
             </div>
           `
               : isOnline && !isHost
-              ? '<div class="t8-opt-note">Chỉ Chủ Phòng (P1) có quyền đổi Sân Đấu &amp; Thể thức.</div>'
+              ? `<div class="t8-opt-note">${escapeHtml(t('stage.hostOnlyNote'))}</div>`
               : ''
           }
         </div>
 
         ${
           isOnline
-            ? '<button id="t8-stage-done" class="t8-launch-btn">✓ XONG &amp; QUAY LẠI PHÒNG</button>'
-            : '<button id="btn-launch-battle" class="t8-launch-btn">⚔ VÀO TRẬN NGAY!</button>'
+            ? `<button id="t8-stage-done" class="t8-launch-btn">${escapeHtml(t('stage.doneOnline'))}</button>`
+            : `<button id="btn-launch-battle" class="t8-launch-btn">${escapeHtml(t('stage.startBattle'))}</button>`
         }
       </div>
     `;
@@ -1271,7 +1333,8 @@ export class CharacterSelectScreen {
             this.opts.onUpdateLoadout({ arenaId: aid });
           }
           const stageShort = this.rootEl?.querySelector('#t8-stage-short');
-          if (stageShort) stageShort.textContent = ARENA_MAP[aid]?.name || aid;
+          const arenaObj = ARENA_MAP[aid];
+          if (stageShort && arenaObj) stageShort.textContent = getArenaName(arenaObj);
           this.renderStageOverlayContent();
         });
       });
@@ -1320,7 +1383,7 @@ export class CharacterSelectScreen {
   }
 
   // ===========================================================================
-  // QUICK FIGHTER STATS & SKILLS INFO MODAL (ℹ CHIÊU THỨC)
+  // QUICK FIGHTER STATS & SKILLS INFO MODAL
   // ===========================================================================
   private openInfoModal(): void {
     this.infoModalOpen = true;
@@ -1342,9 +1405,18 @@ export class CharacterSelectScreen {
       const char = ROSTER_MAP[charId];
       const meta = CHARACTER_SELECT_MAP[charId];
       if (!char || !meta) return '';
+      const locName = getCharName(char);
+      const locTitle = getCharTitle(char);
+      const locWeapon = getCharWeaponDesc(char);
+      const locPassive = getCharPassive(charId, meta.skills_preview.passive);
+      const locBasic = getCharExtraMove(charId, 'basic');
+      const locCounter = getCharExtraMove(charId, 'counter');
+      const locT1 = getCharSkillName(char, 't1');
+      const locT2 = getCharSkillName(char, 't2');
+
       const atkPct = Math.min(100, Math.max(25, Math.round(((char.stats.damageMult - 0.85) / 0.35) * 100)));
-      const reachPct = Math.min(100, Math.max(25, Math.round(((char.stats.reach - 90) / 72) * 100)));
       const spdPct = Math.min(100, Math.max(25, Math.round(((char.stats.speed - 300) / 130) * 100)));
+      const defPct = Math.min(100, Math.max(25, Math.round(((char.stats.defense - 0.88) / 0.24) * 100)));
       const weapons = char.anchors
         .filter((a) => a.spritePath)
         .map(
@@ -1356,24 +1428,27 @@ export class CharacterSelectScreen {
       return `
         <div class="t8-info-card ${sideCls}">
           <div class="t8-info-top">
-            <img class="t8-info-portrait" src="${getCharacterPortraitUrl(char)}" alt="${escapeHtml(char.name)}" />
+            <img class="t8-info-portrait" src="${getCharacterPortraitUrl(char)}" alt="${escapeHtml(locName)}" />
             <div>
-              <div class="t8-info-slot">${sideLabel} • ${char.folder}</div>
-              <h3>${escapeHtml(char.name)}</h3>
-              <div class="t8-info-sub">${escapeHtml(char.title)}</div>
+              <div class="t8-info-slot">${escapeHtml(sideLabel)} • ${char.folder}</div>
+              <h3>${escapeHtml(locName)}</h3>
+              <div class="t8-info-sub">${escapeHtml(locTitle)}</div>
             </div>
             ${weapons ? `<div class="t8-info-weapons">${weapons}</div>` : ''}
           </div>
-          <div class="t8-info-weapon-desc">⚔ ${escapeHtml(char.weaponDescription)}</div>
+          <div class="t8-info-weapon-desc">⚔ ${escapeHtml(locWeapon)}</div>
           <div class="stat-bars">
-            <div class="stat-row"><span>Sát thương</span><div class="stat-track"><div class="stat-fill" style="width:${atkPct}%"></div></div><strong>${Math.round(char.stats.damageMult * 100)}</strong></div>
-            <div class="stat-row"><span>Tầm đánh</span><div class="stat-track"><div class="stat-fill" style="width:${reachPct}%"></div></div><strong>${char.stats.reach}</strong></div>
-            <div class="stat-row"><span>Tốc độ</span><div class="stat-track"><div class="stat-fill" style="width:${spdPct}%"></div></div><strong>${Math.round(char.stats.speed / 4)}</strong></div>
+            <div class="stat-row"><span>${escapeHtml(t('info.statHp'))}</span><div class="stat-track"><div class="stat-fill" style="width:100%"></div></div><strong>1000</strong></div>
+            <div class="stat-row"><span>${escapeHtml(t('info.statAtk'))}</span><div class="stat-track"><div class="stat-fill" style="width:${atkPct}%"></div></div><strong>${Math.round(char.stats.damageMult * 100)}</strong></div>
+            <div class="stat-row"><span>${escapeHtml(t('info.statSpd'))}</span><div class="stat-track"><div class="stat-fill" style="width:${spdPct}%"></div></div><strong>${Math.round(char.stats.speed / 4)}</strong></div>
+            <div class="stat-row"><span>${escapeHtml(t('info.statDef'))}</span><div class="stat-track"><div class="stat-fill" style="width:${defPct}%"></div></div><strong>${Math.round(char.stats.defense * 100)}</strong></div>
           </div>
           <div class="t8-info-skills">
-            <div><b>Nội tại:</b> ${escapeHtml(meta.skills_preview.passive)}</div>
-            <div><b>Chiêu 1 (25 SP • 8s):</b> ${escapeHtml(char.skills.t1Name)} (${char.stats.t1BaseDmg} DMG)</div>
-            <div><b>Tuyệt kỹ (50 SP • 12s):</b> ${escapeHtml(char.skills.t2Name)} (${char.stats.t2BaseDmg} DMG)</div>
+            <div><b>${escapeHtml(t('info.passiveLabel'))}:</b> ${escapeHtml(locPassive)}</div>
+            ${locBasic ? `<div><b>${escapeHtml(t('info.basicLabel'))}:</b> ${escapeHtml(locBasic)}</div>` : ''}
+            ${locCounter ? `<div><b>${escapeHtml(t('info.counterLabel'))}:</b> ${escapeHtml(locCounter)}</div>` : ''}
+            <div><b>${escapeHtml(t('info.skill1Label'))}:</b> ${escapeHtml(locT1)} (${char.stats.t1BaseDmg} DMG)</div>
+            <div><b>${escapeHtml(t('info.ultiLabel'))}:</b> ${escapeHtml(locT2)} (${char.stats.t2BaseDmg} DMG)</div>
           </div>
         </div>
       `;
@@ -1382,14 +1457,14 @@ export class CharacterSelectScreen {
     panel.innerHTML = `
       <div class="t8-stage-header">
         <div class="t8-stage-title-wrap" style="text-align:left">
-          <div class="t8-stage-kicker">THÔNG SỐ CHIẾN ĐẤU &amp; BỘ CHIÊU THỨC</div>
-          <h2 class="t8-stage-title">SO SÁNH ĐẤU SĨ</h2>
+          <div class="t8-stage-kicker">${escapeHtml(t('info.kicker'))}</div>
+          <h2 class="t8-stage-title">${escapeHtml(t('info.title'))}</h2>
         </div>
-        <button id="t8-info-close" class="t8-hdr-btn">✕ ĐÓNG</button>
+        <button id="t8-info-close" class="t8-hdr-btn">${escapeHtml(t('info.close'))}</button>
       </div>
       <div class="t8-info-grid">
-        ${renderFighterDetail(this.p1CharId, 'PLAYER 1', 'p1')}
-        ${renderFighterDetail(this.p2CharId, this.opts.variant === 'OFFLINE' && this.opts.mode !== 'VS_P2' ? 'CPU' : 'PLAYER 2', 'p2')}
+        ${renderFighterDetail(this.p1CharId, t('info.player1'), 'p1')}
+        ${renderFighterDetail(this.p2CharId, this.opts.variant === 'OFFLINE' ? t('info.cpu') : t('info.player2'), 'p2')}
       </div>
     `;
 
@@ -1429,7 +1504,7 @@ export class CharacterSelectScreen {
       vy: -(24 + Math.random() * 52),
       r: 1.2 + Math.random() * 2.6,
       alpha: 0.28 + Math.random() * 0.58,
-      hue: 10 + Math.random() * 28, // Fiery crimson-amber embers
+      hue: 10 + Math.random() * 28,
       phase: Math.random() * Math.PI * 2,
     };
   }
@@ -1438,7 +1513,6 @@ export class CharacterSelectScreen {
     const ctx = this.emberCtx!;
     ctx.clearRect(0, 0, 1280, 720);
 
-    // Subtle rising embers with additive warm glow
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < this.embers.length; i++) {

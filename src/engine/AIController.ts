@@ -65,14 +65,6 @@ export class AIController {
     const me = bm.fighters[myIndex];
     const opp = bm.fighters[1 - myIndex];
 
-    // Passive sparring target for P2 in Training Mode (still guards occasionally so player sees all VFX)
-    if (bm.config.mode === 'TRAINING' && myIndex === 1) {
-      me.aiIntentLabel = 'Hình nhân tập luyện';
-      me.aiNextPlanLabel = 'Chịu đòn & Hồi máu';
-      if (opp.animState === 'LIGHT_COMBO' && Math.random() < 0.2) inp.guard = true;
-      return inp;
-    }
-
     // 1. Behavior during active MATH_BREAK state
     if (bm.combatState === 'MATH_BREAK' && bm.mathSession) {
       const s = bm.mathSession;
@@ -164,7 +156,7 @@ export class AIController {
     const reach = me.config.stats.reach;
 
     // Update Next Planned Action Telemetry for HUD
-    const canSpecial = me.mathBreakCooldown <= 0 || bm.config.mode === 'TRAINING';
+    const canSpecial = me.mathBreakCooldown <= 0;
     const nextComboNum = me.comboWindowTimer > 0 ? ((me.comboStep + 1) % 3) + 1 : 1;
     if (canSpecial && me.sp >= TIER2_SP_COST) {
       me.aiNextPlanLabel = `👑 Tuyệt Chiêu: ${me.config.skills.t2Name}`;

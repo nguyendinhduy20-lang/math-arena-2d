@@ -20,7 +20,7 @@ function makeBattle(overrides: Partial<BattleConfig> = {}): BattleStateMachine {
     p1CharId: 'OP_ZORO',
     p2CharId: 'TQ_LUBO',
     arenaId: 'three_kingdoms_courtyard',
-    mode: 'VS_P2',
+    mode: 'ONLINE_PVP',
     difficulty: 'NORMAL',
     roundsToWin: 2,
     seed: 202601,

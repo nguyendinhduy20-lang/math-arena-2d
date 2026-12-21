@@ -114,14 +114,6 @@ export class BattleStateMachine {
       this.createFighterRuntime(0, p1Cfg, -210, 1),
       this.createFighterRuntime(1, p2Cfg, 210, -1),
     ];
-
-    if (config.mode === 'TRAINING') {
-      this.fighters[0].sp = 50;
-      this.fighters[1].sp = 25;
-      this.roundPhase = 'FIGHTING';
-      this.phaseTimer = 0;
-      this.roundBannerText = '';
-    }
   }
 
   private createFighterRuntime(
@@ -174,7 +166,7 @@ export class BattleStateMachine {
 
   public isHumanControlledMath(playerIndex: 0 | 1): boolean {
     if (playerIndex === 0) return true;
-    return this.config.mode === 'VS_P2';
+    return this.config.mode === 'ONLINE_PVP';
   }
 
   public startNextRound(): void {
@@ -198,7 +190,7 @@ export class BattleStateMachine {
       f.vy = 0;
       f.facing = i === 0 ? 1 : -1;
       f.hp = DEFAULT_HP;
-      f.sp = this.config.mode === 'TRAINING' ? 50 : 0;
+      f.sp = 0;
       f.animState = 'IDLE';
       f.animTime = 0;
       f.stateTimer = 0;
@@ -278,30 +270,16 @@ export class BattleStateMachine {
       return;
     }
 
-    // Training Mode smooth SP & Dummy HP regeneration
-    if (this.config.mode === 'TRAINING' && this.combatState === 'NEUTRAL') {
-      if (this.fighters[0].sp < 100) this.fighters[0].sp = Math.min(100, this.fighters[0].sp + dt * 14);
-      if (
-        this.fighters[1].hp < DEFAULT_HP &&
-        this.fighters[1].staggerTimer <= 0 &&
-        this.fighters[1].animState === 'IDLE'
-      ) {
-        this.fighters[1].hp = Math.min(DEFAULT_HP, this.fighters[1].hp + dt * 140);
-      }
-    }
-
     // Cooldowns & Round Timer run in NEUTRAL & PUNISH_WINDOW (paused during MATH_BREAK & RESOLVE!)
     if (this.combatState === 'NEUTRAL' || this.combatState === 'PUNISH_WINDOW') {
       for (const f of this.fighters) {
         if (f.mathBreakCooldown > 0) f.mathBreakCooldown = Math.max(0, f.mathBreakCooldown - dt);
         if (f.lightMathCooldown > 0) f.lightMathCooldown = Math.max(0, f.lightMathCooldown - dt);
       }
-      if (this.config.mode !== 'TRAINING') {
-        this.roundTimerSec = Math.max(0, this.roundTimerSec - dt);
-        if (this.roundTimerSec <= 0) {
-          this.concludeRoundByTimeout();
-          return;
-        }
+      this.roundTimerSec = Math.max(0, this.roundTimerSec - dt);
+      if (this.roundTimerSec <= 0) {
+        this.concludeRoundByTimeout();
+        return;
       }
     }
 
@@ -341,7 +319,7 @@ export class BattleStateMachine {
     if (actionKind === 'light') {
       if (f.lightMathCooldown > 0 || f.attackCooldown > 0 || f.dashTimer > 0) return false;
     } else {
-      if (f.mathBreakCooldown > 0 && this.config.mode !== 'TRAINING') return false;
+      if (f.mathBreakCooldown > 0) return false;
     }
 
     // Simultaneous Clash Check (for T1/T2 skills clashing against another active skill)
@@ -391,7 +369,7 @@ export class BattleStateMachine {
 
     if (spCost > 0) {
       f.sp = Math.max(0, f.sp - spCost);
-      f.mathBreakCooldown = this.config.mode === 'TRAINING' ? 2.5 : MATH_BREAK_COOLDOWN_SEC;
+      f.mathBreakCooldown = MATH_BREAK_COOLDOWN_SEC;
     } else {
       f.lightMathCooldown = LIGHT_MATH_PACING_COOLDOWN_SEC;
     }
@@ -1326,13 +1304,6 @@ export class BattleStateMachine {
   }
 
   private checkRoundKO(): boolean {
-    if (this.config.mode === 'TRAINING') {
-      for (const f of this.fighters) {
-        if (f.hp <= 0) f.hp = 1;
-      }
-      return false;
-    }
-
     const p1Dead = this.fighters[0].hp <= 0;
     const p2Dead = this.fighters[1].hp <= 0;
     if (!p1Dead && !p2Dead) return false;

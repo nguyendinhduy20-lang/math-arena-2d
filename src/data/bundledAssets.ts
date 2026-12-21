@@ -28,8 +28,12 @@ import { ARENAS_8 } from './assets/arenas_8';
 import { ARENAS_9 } from './assets/arenas_9';
 import { ARENAS_10 } from './assets/arenas_10';
 import { ARENAS_11 } from './assets/arenas_11';
+import { UI_PACK_1 } from './assets/ui_1';
+import { UI_PACK_2 } from './assets/ui_2';
+import { UI_PACK_3 } from './assets/ui_3';
 
 export const PORTRAIT_ASSETS: Record<string, string> = { ...PORTRAITS_1, ...PORTRAITS_2, ...PORTRAITS_3 };
 export const SPRITE_ASSETS: Record<string, string> = { ...SPRITES_1, ...SPRITES_2, ...SPRITES_3, ...SPRITES_4, ...SPRITES_5, ...SPRITES_6, ...SPRITES_7, ...SPRITES_8, ...SPRITES_9, ...SPRITES_10, ...SPRITES_11 };
 export const WEAPON_ASSETS: Record<string, string> = { ...WEAPONS_1, ...WEAPONS_2 };
 export const ARENA_ASSETS: Record<string, string> = { ...ARENAS_1, ...ARENAS_2, ...ARENAS_3, ...ARENAS_4, ...ARENAS_5, ...ARENAS_6, ...ARENAS_7, ...ARENAS_8, ...ARENAS_9, ...ARENAS_10, ...ARENAS_11 };
+export const UI_ASSETS: Record<string, string> = { ...UI_PACK_1, ...UI_PACK_2, ...UI_PACK_3 };

@@ -216,185 +216,594 @@ body {
 }
 
 /* ============================================================================
-   SCREEN 1: TITLE / MAIN MENU
+   SCREEN 1: TEKKEN 8 AAA MAIN MENU (16:9 KEY ART • 2 MODES • VI/EN)
    ============================================================================ */
-.title-screen {
+.t8m-screen {
   position: relative;
   width: 100%;
   height: 100%;
-  background-color: #16100b;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
+  overflow: hidden;
+  background: #07090f;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 24px 36px;
+  padding: 14px 24px 10px;
 }
 
-.title-screen::before {
-  content: '';
+/* Layer 0: Full-Bleed Clash Key Art + Breathing Zoom + Mouse Parallax */
+.t8m-bg-layer {
+  position: absolute;
+  inset: -18px;
+  z-index: 0;
+  pointer-events: none;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 0.24s ease-out;
+  will-change: transform;
+}
+
+.t8m-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  animation: t8mBgBreathe 12s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes t8mBgBreathe {
+  0% { transform: scale(1.015); }
+  100% { transform: scale(1.04); }
+}
+
+.t8m-fx-canvas {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse at 50% 42%, rgba(25, 16, 8, 0.32) 0%, rgba(10, 7, 5, 0.84) 75%),
-    linear-gradient(180deg, rgba(12, 8, 5, 0.65) 0%, rgba(12, 8, 5, 0.2) 45%, rgba(12, 8, 5, 0.9) 100%);
-  pointer-events: none;
-}
-
-.title-heroes-backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.hero-showcase {
-  position: absolute;
-  bottom: 18px;
-  height: 555px;
-  object-fit: contain;
-  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.78));
-  animation: heroFloat 3.6s ease-in-out infinite;
-}
-
-.hero-showcase.left {
-  left: 34px;
-}
-
-.hero-showcase.right {
-  right: 34px;
-  transform: scaleX(-1);
-  animation-delay: -1.8s;
-}
-
-@keyframes heroFloat {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -10px; }
-}
-
-.title-topbar {
-  position: relative;
+  width: 100%;
+  height: 100%;
   z-index: 2;
+  pointer-events: none;
+}
+
+/* Edge-only vignette: darkens top 18% and bottom 28% while keeping center clash 100% vivid */
+.t8m-edge-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(5, 7, 13, 0.82) 0%,
+      rgba(5, 7, 13, 0.42) 15%,
+      rgba(5, 7, 13, 0) 27%,
+      rgba(5, 7, 13, 0) 68%,
+      rgba(5, 7, 13, 0.56) 82%,
+      rgba(4, 6, 11, 0.92) 100%
+    ),
+    radial-gradient(ellipse at 50% 48%, rgba(0, 0, 0, 0) 58%, rgba(4, 6, 12, 0.55) 100%);
+}
+
+/* Layer 1: Top HUD Bar (z-index 20) */
+.t8m-topbar {
+  position: relative;
+  z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 14px;
 }
 
-.offline-badge {
+.t8m-status-badge {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  background: rgba(20, 14, 10, 0.85);
-  border: 1px solid var(--bronze-mid);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--gold-bright);
+  gap: 9px;
+  padding: 7px 18px 7px 15px;
+  background: linear-gradient(180deg, rgba(16, 21, 32, 0.84) 0%, rgba(8, 11, 18, 0.9) 100%);
+  border: 1px solid rgba(168, 178, 193, 0.44);
+  border-left: 3px solid #e6192e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 6px 20px rgba(0, 0, 0, 0.55);
+  transform: skewX(-14deg);
+  backdrop-filter: blur(8px);
 }
 
-.topbar-tools {
+.t8m-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff3b4f;
+  box-shadow: 0 0 8px rgba(255, 59, 79, 0.95);
+  transform: skewX(14deg);
+  flex: none;
+}
+
+.t8m-status-text {
+  transform: skewX(14deg);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e6eef9;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+
+.t8m-util-cluster {
   display: flex;
-  gap: 10px;
+  align-items: center;
+  gap: 9px;
 }
 
-.title-center {
+/* Skewed Dark-Metal Language Switch Button (🌐 VI / EN) */
+.t8m-lang-btn {
+  appearance: none;
+  cursor: pointer;
+  height: 38px;
+  padding: 0 16px;
+  background:
+    linear-gradient(180deg, rgba(36, 43, 56, 0.92) 0%, rgba(14, 18, 26, 0.96) 52%, rgba(24, 30, 42, 0.94) 100%);
+  border: 1.5px solid rgba(168, 178, 193, 0.62);
+  color: #9ba7b8;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  transform: skewX(-14deg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.65),
+    0 6px 16px rgba(0, 0, 0, 0.6);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.t8m-lang-btn:hover,
+.t8m-lang-btn:focus-visible {
+  outline: none;
+  border-color: #66d4ff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 0 16px rgba(0, 184, 255, 0.55);
+  transform: skewX(-14deg) scale(1.05);
+}
+
+.t8m-lang-btn:active {
+  transform: skewX(-14deg) scale(0.97);
+}
+
+.t8m-unskew {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transform: skewX(14deg);
+}
+
+.t8m-globe {
+  font-size: 13px;
+  margin-right: 2px;
+}
+
+.t8m-lang-opt {
+  color: #7c899c;
+  transition: color 0.14s ease, text-shadow 0.14s ease;
+}
+
+.t8m-lang-opt.active,
+.t8-lang-on {
+  color: #ffffff;
+  font-weight: 900;
+  text-shadow: 0 0 10px rgba(0, 184, 255, 0.9), 0 0 4px rgba(255, 255, 255, 0.7);
+}
+
+.t8m-lang-sep {
+  color: #556173;
+}
+
+/* Skewed Utility Icon Buttons backed directly by mode_buttons_sheet.png slices */
+.t8m-util-icon-btn {
   position: relative;
-  z-index: 2;
+  appearance: none;
+  cursor: pointer;
+  width: 50px;
+  height: 41px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.75));
+  transition: transform 0.14s ease, filter 0.16s ease;
+}
+
+.t8m-util-icon-btn:hover,
+.t8m-util-icon-btn:focus-visible {
+  outline: none;
+  transform: scale(1.09);
+  filter:
+    drop-shadow(0 0 10px rgba(0, 184, 255, 0.65))
+    drop-shadow(0 5px 12px rgba(0, 0, 0, 0.8));
+}
+
+.t8m-util-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.t8m-util-icon-btn.is-active {
+  filter:
+    drop-shadow(0 0 9px rgba(0, 184, 255, 0.85))
+    drop-shadow(0 4px 10px rgba(0, 0, 0, 0.8));
+}
+
+.t8m-mute-slash {
+  display: none;
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 3.5px;
+  background: #ff2a40;
+  border-radius: 2px;
+  box-shadow: 0 0 8px rgba(255, 42, 64, 0.95), 0 0 2px #000;
+  transform: translateY(-50%) rotate(-38deg);
+  pointer-events: none;
+}
+
+.t8m-util-icon-btn.is-muted {
+  opacity: 0.78;
+}
+
+.t8m-util-icon-btn.is-muted .t8m-mute-slash {
+  display: block;
+}
+
+/* Layer 2: Upper-Center Brand Title (Strictly inside upper 28% so clash stays 100% clear!) */
+.t8m-hero-brand {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 650px;
-  margin: 0 auto;
+  pointer-events: none;
+  width: 720px;
+  max-width: 92%;
 }
 
-.title-crest {
-  font-size: 12px;
+.t8m-crest {
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.27em;
   text-transform: uppercase;
-  color: var(--gold-primary);
-  margin-bottom: 8px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  color: rgba(226, 236, 250, 0.88);
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.95),
+    0 0 14px rgba(0, 184, 255, 0.25);
+  margin-bottom: 4px;
 }
 
-.title-heading {
+.t8m-logo-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 2px 12px;
+}
+
+.t8m-logo-img {
+  width: 575px;
+  max-width: 100%;
+  height: auto;
+  max-height: 138px;
+  object-fit: contain;
+  filter:
+    drop-shadow(0 8px 20px rgba(0, 0, 0, 0.88))
+    drop-shadow(0 0 18px rgba(230, 25, 46, 0.24));
+}
+
+/* Matching Tekken 8 Brushed-Steel + Fiery Crimson 2D Logo for English (en) mode */
+.t8m-logo-en {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 52px;
-  line-height: 1.08;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Arial Black', 'Impact', 'Segoe UI', system-ui, sans-serif;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 0.92;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.92));
+}
+
+.t8m-logo-en-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.t8m-logo-en-line {
+  font-size: 46px;
   font-weight: 900;
   letter-spacing: 0.04em;
-  color: var(--gold-bright);
-  text-shadow:
-    0 3px 0 #593510,
-    0 6px 18px rgba(0, 0, 0, 0.92);
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e2e8f0 32%,
+    #94a3b8 54%,
+    #dce4ef 74%,
+    #64748b 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1.4px rgba(15, 20, 30, 0.9);
 }
 
-.title-sub {
-  margin: 10px 0 26px;
-  font-size: 15px;
-  color: var(--ivory-text);
-  max-width: 540px;
-  line-height: 1.45;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+.t8m-logo-en-2d {
+  font-size: 96px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  padding-right: 10px;
+  background: linear-gradient(
+    180deg,
+    #fff3b0 0%,
+    #ff7828 24%,
+    #e6192e 58%,
+    #920816 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 2px #ffb86c;
+  filter:
+    drop-shadow(0 0 16px rgba(230, 25, 46, 0.85))
+    drop-shadow(0 0 32px rgba(255, 92, 26, 0.55));
 }
 
-.mode-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 436px;
+/* Periodic Light Sweep across Logo */
+.t8m-logo-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.34) 49%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 66%
+  );
+  transform: translateX(-140%);
+  mix-blend-mode: screen;
+  animation: t8mLogoSweep 5.6s ease-in-out infinite;
+  pointer-events: none;
 }
 
-.btn-mode-primary {
-  font-size: 20px;
-  padding: 15px 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+@keyframes t8mLogoSweep {
+  0%, 72% { transform: translateX(-140%); opacity: 0; }
+  76% { opacity: 1; }
+  95% { transform: translateX(140%); opacity: 0.9; }
+  100% { transform: translateX(140%); opacity: 0; }
 }
 
-.btn-mode-secondary-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.btn-mode-sub {
-  padding: 12px 14px;
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.btn-mode-sub span {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--ivory-muted);
-}
-
-.title-footer {
+/* Layer 3: Bottom Dock (2 Parallel Skewed Energy Mode Cards + Ultra-Slim Footer Strip) */
+.t8m-bottom-dock {
   position: relative;
-  z-index: 2;
+  z-index: 20;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
-  font-size: 12px;
-  color: var(--ivory-muted);
-  background: rgba(16, 11, 8, 0.8);
-  border: 1px solid rgba(139, 93, 43, 0.55);
-  border-radius: 8px;
-  padding: 9px 18px;
+  gap: 8px;
+  margin-top: auto;
 }
 
-.title-footer strong {
-  color: var(--gold-bright);
+.t8m-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 78px;
+  width: 100%;
+}
+
+.t8m-mode-card {
+  position: relative;
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  width: 454px;
+  height: 118px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+  will-change: transform, filter;
+}
+
+/* Real extracted steel/energy plate artwork with CSS carbon/skew fallback */
+.t8m-mode-art {
+  position: absolute;
+  inset: -14px -16px;
+  background-image: var(--btn-art);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Clean CSS fallback bevel behind artwork (seamless if PNG unavailable) */
+.t8m-mode-card::before {
+  content: '';
+  position: absolute;
+  inset: 8px 18px;
+  transform: skewX(-14deg);
+  background: linear-gradient(180deg, rgba(20, 24, 34, 0.88) 0%, rgba(9, 12, 18, 0.94) 100%);
+  border: 2px solid rgba(168, 178, 193, 0.5);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.t8m-mode-red::before {
+  border-color: rgba(230, 25, 46, 0.82);
+  box-shadow: 0 0 22px rgba(230, 25, 46, 0.35);
+}
+
+.t8m-mode-blue::before {
+  border-color: rgba(0, 184, 255, 0.82);
+  box-shadow: 0 0 22px rgba(0, 184, 255, 0.35);
+}
+
+/* Shimmer sweep constrained inside the skewed carbon face */
+.t8m-mode-shimmer {
+  position: absolute;
+  inset: 14px 36px;
+  transform: skewX(-14deg);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.t8m-mode-shimmer::after {
+  content: '';
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  left: -65%;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.t8m-mode-card:hover .t8m-mode-shimmer::after,
+.t8m-mode-card:focus-visible .t8m-mode-shimmer::after {
+  left: 125%;
+}
+
+.t8m-mode-red {
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.72));
+}
+
+.t8m-mode-blue {
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.72));
+}
+
+.t8m-mode-red:hover,
+.t8m-mode-red:focus-visible {
+  outline: none;
+  transform: scale(1.045) translateY(-3px);
+  filter:
+    drop-shadow(0 0 22px rgba(230, 25, 46, 0.85))
+    drop-shadow(0 14px 26px rgba(0, 0, 0, 0.85));
+}
+
+.t8m-mode-blue:hover,
+.t8m-mode-blue:focus-visible {
+  outline: none;
+  transform: scale(1.045) translateY(-3px);
+  filter:
+    drop-shadow(0 0 22px rgba(0, 184, 255, 0.85))
+    drop-shadow(0 14px 26px rgba(0, 0, 0, 0.85));
+}
+
+.t8m-mode-card:active {
+  transform: scale(0.98);
+  filter: brightness(1.18) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
+}
+
+.t8m-mode-content {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  padding: 0 54px;
+  pointer-events: none;
+}
+
+.t8m-mode-title {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 21px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  color: #ffffff;
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.95),
+    0 0 12px rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+}
+
+.t8m-mode-red .t8m-mode-title {
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(255, 70, 88, 0.42);
+}
+
+.t8m-mode-blue .t8m-mode-title {
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(0, 184, 255, 0.45);
+}
+
+.t8m-mode-sub {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #d6e0ee;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+}
+
+/* Ultra-slim translucent bottom instruction strip */
+.t8m-footer-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 5px 20px;
+  border-radius: 4px;
+  background: rgba(6, 9, 15, 0.72);
+  border: 1px solid rgba(168, 178, 193, 0.22);
+  font-size: 11.5px;
+  color: #b7c4d6;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+
+.t8m-footer-strip strong {
+  color: #f1f6ff;
+  font-weight: 800;
+}
+
+.t8m-footer-div {
+  color: rgba(168, 178, 193, 0.42);
+}
+
+@media (max-height: 460px) {
+  .t8m-footer-strip {
+    display: none;
+  }
+}
+
+.t8-lang-hdr-btn {
+  min-width: 78px;
 }
 
 /* ============================================================================

@@ -194,7 +194,7 @@ export class GameRoom {
         p1CharId: s0.charId,
         p2CharId: s1.charId,
         arenaId: this.arenaId,
-        mode: 'VS_P2', // BOTH seats are human-gated by Math Prompts!
+        mode: 'ONLINE_PVP', // BOTH seats are human-gated by Math Prompts!
         difficulty: 'NORMAL',
         roundsToWin: this.roundsToWin,
       },

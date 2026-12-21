@@ -1,4 +1,5 @@
-import { ARENA_MAP } from '../data/arenas';
+import { ARENAS, ARENA_MAP } from '../data/arenas';
+import { UI_ASSETS } from '../data/bundledAssets';
 import {
   getCharacterPortraitUrl,
   getCharacterSpriteUrl,
@@ -19,9 +20,21 @@ import type {
   ArenaId,
   ChoiceKey,
   Difficulty,
-  GameMode,
   MathBreakSession,
 } from '../engine/types';
+import {
+  getArenaName,
+  getCharName,
+  getCharSkillName,
+  getCharTitle,
+  getCharWeaponDesc,
+  getLang,
+  localizeRuntimeText,
+  onLangChange,
+  syncDocumentLocale,
+  t,
+  toggleLang,
+} from '../i18n/i18n';
 import { isNativeOfflineApp, OnlineBattleMirror, OnlineClient } from '../net/OnlineClient';
 import type {
   NetFighterState,
@@ -41,6 +54,17 @@ type ScreenName =
   | 'ONLINE_ROOM'
   | 'ONLINE_BATTLE';
 
+interface MenuSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  alpha: number;
+  isBlue: boolean;
+  phase: number;
+}
+
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
 const FIXED_DT = 1 / 60;
@@ -54,10 +78,14 @@ export class AppController {
   private arenaRenderer = new ArenaRenderer();
   private controls: TouchControls;
   private selectScreen: CharacterSelectScreen | null = null;
+  private unsubLang: (() => void) | null = null;
+
+  // Title Screen ambient GPU particles + subtle parallax cleanup
+  private titleFxRafId: number | null = null;
+  private titleParallaxCleanup: (() => void) | null = null;
 
   // Selections
   private currentScreen: ScreenName = 'TITLE';
-  private selectedMode: GameMode = 'VS_AI';
   private selectedDifficulty: Difficulty = 'NORMAL';
   private roundsToWin = 2; // Best of 3 default
   private p1CharId = 'OP_ZORO';
@@ -81,6 +109,7 @@ export class AppController {
   private hpBurstCount: [number, number] = [0, 0];
   private hpBurstResetAt: [number, number] = [0, 0];
   private renderedMathQuestionId = '';
+  private offlineMatchWinner: 0 | 1 | null = null;
 
   // Online PvP Runtime (Server-Authoritative WebSocket)
   private onlineClient: OnlineClient;
@@ -103,6 +132,7 @@ export class AppController {
   private onlineMathLocked = false;
   private onlineMathSelectedKey: ChoiceKey | null = null;
   private onlineMatchWinner: 0 | 1 | null = null;
+  private onlineMatchEndFighters: [NetFighterState, NetFighterState] | null = null;
   private fillScreenMode = false;
 
   constructor(root: HTMLElement) {
@@ -111,6 +141,8 @@ export class AppController {
     this.stageFrame.className = 'stage-frame';
     this.root.innerHTML = '';
     this.root.appendChild(this.stageFrame);
+
+    syncDocumentLocale();
 
     try {
       this.fillScreenMode = localStorage.getItem('math_arena_fill_screen_v1') === '1';
@@ -125,7 +157,8 @@ export class AppController {
         return '';
       }
     })();
-    this.onlinePlayerName = savedName || `Chiến Binh ${Math.floor(10 + Math.random() * 89)}`;
+    this.onlinePlayerName =
+      savedName || t('online.defaultPlayerName', { num: Math.floor(10 + Math.random() * 89) });
 
     this.onlineClient = new OnlineClient({
       onConnectionChange: (status) => {
@@ -160,6 +193,7 @@ export class AppController {
       },
       onMatchEnd: (winnerIdx, fighters) => {
         this.onlineMatchWinner = winnerIdx;
+        this.onlineMatchEndFighters = fighters;
         this.audio.playBgm('victory');
         window.setTimeout(() => {
           if (this.currentScreen === 'ONLINE_BATTLE') {
@@ -184,10 +218,12 @@ export class AppController {
     });
 
     this.controls = new TouchControls({
-      onMathKey: (playerIndex, key) => this.handleMathKeyShortcut(playerIndex, key),
+      onMathKey: (key) => this.handleMathKeyShortcut(key),
       onMathCancel: () => this.handleMathCancelClick(),
       onPause: () => this.togglePause(),
     });
+
+    this.unsubLang = onLangChange(() => this.handleLanguageChanged());
 
     this.updateViewportScale();
     window.addEventListener('resize', () => this.updateViewportScale());
@@ -213,6 +249,36 @@ export class AppController {
     this.showTitleScreen();
   }
 
+  private handleLanguageChanged(): void {
+    switch (this.currentScreen) {
+      case 'TITLE':
+        this.showTitleScreen();
+        break;
+      case 'SELECT':
+        this.selectScreen?.refreshLocale();
+        break;
+      case 'ONLINE_ROOM':
+        this.selectScreen?.refreshLocale(this.formatPingBadgeText());
+        break;
+      case 'ONLINE_HUB': {
+        const nameInput = this.stageFrame.querySelector('#online-name-input') as HTMLInputElement | null;
+        const codeInput = this.stageFrame.querySelector('#online-room-code') as HTMLInputElement | null;
+        const prevCode = codeInput?.value ?? '';
+        if (nameInput) this.saveOnlinePlayerName(nameInput.value);
+        this.showOnlineHub();
+        const restoredCode = this.stageFrame.querySelector('#online-room-code') as HTMLInputElement | null;
+        if (restoredCode && prevCode) restoredCode.value = prevCode;
+        break;
+      }
+      case 'BATTLE':
+        this.refreshOfflineBattleLocale();
+        break;
+      case 'ONLINE_BATTLE':
+        this.refreshOnlineBattleLocale();
+        break;
+    }
+  }
+
   public updateViewportScale(): void {
     const vv = window.visualViewport;
     const vw = vv?.width || window.innerWidth || document.documentElement.clientWidth || CANVAS_W;
@@ -231,19 +297,23 @@ export class AppController {
     }
   }
 
-  private getFullscreenButtonLabel(): string {
+  private getFullscreenTooltip(): string {
     if (isNativeOfflineApp()) {
-      return this.fillScreenMode ? '⛶ CHẾ ĐỘ: TRÀN VIỀN' : '⛶ TOÀN MÀN HÌNH (16:9)';
+      return this.fillScreenMode ? t('menu.fullscreenFill') : t('menu.fullscreen16x9');
     }
     if (document.fullscreenElement) {
-      return '⛶ THOÁT TOÀN MÀN HÌNH';
+      return t('menu.fullscreenExit');
     }
-    return this.fillScreenMode ? '⛶ CHẾ ĐỘ: TRÀN VIỀN' : '⛶ TOÀN MÀN HÌNH';
+    return this.fillScreenMode ? t('menu.fullscreenFill') : t('menu.fullscreenEnter');
   }
 
   private updateFullscreenButtonLabel(): void {
     const btn = this.stageFrame.querySelector('#btn-title-fs') as HTMLElement | null;
-    if (btn) btn.textContent = this.getFullscreenButtonLabel();
+    if (!btn) return;
+    const tip = this.getFullscreenTooltip();
+    btn.title = tip;
+    btn.setAttribute('aria-label', tip);
+    btn.classList.toggle('is-active', Boolean(document.fullscreenElement) || this.fillScreenMode);
   }
 
   private toggleFillScreenMode(): void {
@@ -262,7 +332,6 @@ export class AppController {
       MathArenaNative?: { enterFullscreen?: () => void };
     }).MathArenaNative;
 
-    // On Android APK (Capacitor WebView): re-enforce native immersive fullscreen AND toggle 16:9 vs Edge-to-Edge Fill!
     if (nativeBridge?.enterFullscreen || isNativeOfflineApp()) {
       try {
         nativeBridge?.enterFullscreen?.();
@@ -273,7 +342,6 @@ export class AppController {
       return;
     }
 
-    // On Web browsers: toggle standard Fullscreen API, falling back cleanly to Fill mode if blocked (e.g. iframe)
     if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => this.toggleFillScreenMode());
       return;
@@ -311,6 +379,17 @@ export class AppController {
     }
   }
 
+  private stopTitleEffects(): void {
+    if (this.titleFxRafId !== null) {
+      cancelAnimationFrame(this.titleFxRafId);
+      this.titleFxRafId = null;
+    }
+    if (this.titleParallaxCleanup) {
+      this.titleParallaxCleanup();
+      this.titleParallaxCleanup = null;
+    }
+  }
+
   private destroySelectScreen(): void {
     if (this.selectScreen) {
       this.selectScreen.destroy();
@@ -320,16 +399,19 @@ export class AppController {
 
   public destroy(): void {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
+    this.unsubLang?.();
     this.onlineClient.disconnect(false);
     this.controls.destroy();
   }
 
   // ===========================================================================
-  // SCREEN 1: TITLE / MAIN MENU
+  // SCREEN 1: TEKKEN 8 MAIN MENU (2 MODES ONLY: VS AI & ONLINE PvP + VI/EN)
   // ===========================================================================
   public showTitleScreen(): void {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     if (this.onlineRoom) {
       this.onlineClient.leaveRoom();
@@ -339,99 +421,301 @@ export class AppController {
     this.battle = null;
     this.onlineMirror = null;
     this.onlineMathPrompt = null;
+    this.offlineMatchWinner = null;
     this.audio.setBgmDucked(false);
     this.audio.playBgm('menu');
 
-    const leftChar = ROSTER_MAP['OP_ZORO'];
-    const rightChar = ROSTER_MAP['TQ_LUBO'];
+    const lang = getLang();
+    const bgUrl = UI_ASSETS['bg_clash_16x9'] || '/assets/ui/main_menu/bg_clash_16x9.png';
+    const logoViUrl =
+      UI_ASSETS['logo_dau_truong_toan_chien_2d'] ||
+      '/assets/ui/main_menu/logo_dau_truong_toan_chien_2d.png';
+    const btnRedUrl = UI_ASSETS['btn_mode_red'] || '/assets/ui/main_menu/btn_mode_red.png';
+    const btnBlueUrl = UI_ASSETS['btn_mode_blue'] || '/assets/ui/main_menu/btn_mode_blue.png';
+    const utilAudioUrl = UI_ASSETS['btn_util_audio'] || '/assets/ui/main_menu/btn_util_audio.png';
+    const utilFsUrl =
+      UI_ASSETS['btn_util_fullscreen'] || '/assets/ui/main_menu/btn_util_fullscreen.png';
 
-    const titleBg = ARENA_MAP['three_kingdoms_courtyard'].imagePath;
+    const statusBadgeText = t('menu.statusBadge', {
+      characterCount: ROSTER.length,
+      stageCount: ARENAS.length,
+    });
+
+    const titleHeroBrandHtml =
+      lang === 'vi'
+        ? `
+          <div class="t8m-logo-wrap">
+            <img
+              class="t8m-logo-img"
+              src="${logoViUrl}"
+              alt="${this.escapeHtml(t('app.ariaLabel'))}"
+              draggable="false"
+            />
+            <div class="t8m-logo-shimmer" aria-hidden="true"></div>
+          </div>
+        `
+        : `
+          <div class="t8m-logo-wrap t8m-logo-en-wrap" aria-label="Math Combat Arena 2D">
+            <h1 class="t8m-logo-en">
+              <span class="t8m-logo-en-stack">
+                <span class="t8m-logo-en-line">MATH COMBAT</span>
+                <span class="t8m-logo-en-line">ARENA</span>
+              </span>
+              <span class="t8m-logo-en-2d">2D</span>
+            </h1>
+            <div class="t8m-logo-shimmer" aria-hidden="true"></div>
+          </div>
+        `;
 
     this.stageFrame.innerHTML = `
-      <div class="title-screen" style="background-image:url('${titleBg}')">
-        <div class="title-heroes-backdrop">
-          <img class="hero-showcase left" src="${getCharacterSpriteUrl(leftChar)}" alt="${leftChar.name}" />
-          <img class="hero-showcase right" src="${getCharacterSpriteUrl(rightChar)}" alt="${rightChar.name}" />
+      <div class="t8m-screen" id="t8m-screen">
+        <!-- LAYER 0: Key Art 16:9 Clash Backdrop + Breathing Zoom + Mouse Parallax + Sparks -->
+        <div class="t8m-bg-layer" id="t8m-bg-layer">
+          <img class="t8m-bg-img" src="${bgUrl}" alt="" draggable="false" />
         </div>
+        <canvas id="t8m-fx-canvas" class="t8m-fx-canvas" width="1280" height="720"></canvas>
+        <div class="t8m-edge-vignette" aria-hidden="true"></div>
 
-        <div class="title-topbar">
-          <div class="offline-badge">🤖 AI TỰ CHIẾN • 🧠 GIẢI TOÁN QUYẾT ĐÒN • 🌐 ONLINE PvP &amp; OFFLINE • 43 TƯỚNG • 11 SÂN</div>
-          <div class="topbar-tools">
-            <button id="btn-title-mute" class="btn-bronze">${this.audio.muted ? '🔇 TẮT TIẾNG' : '🔊 ÂM THANH'}</button>
-            <button id="btn-title-fs" class="btn-bronze">${this.getFullscreenButtonLabel()}</button>
+        <!-- LAYER 1: Top HUD Bar (Dynamic Registry Pill + VI/EN, Audio, Fullscreen) -->
+        <header class="t8m-topbar">
+          <div class="t8m-status-badge">
+            <span class="t8m-status-dot" aria-hidden="true"></span>
+            <span class="t8m-status-text">${this.escapeHtml(statusBadgeText)}</span>
           </div>
-        </div>
 
-        <div class="title-center">
-          <div class="title-crest">AUTO-BATTLE COMBAT AI × REAL-TIME MATH EXECUTION GATE</div>
-          <h1 class="title-heading">ĐẤU TRƯỜNG<br/>TOÁN CHIẾN 2D</h1>
-          <p class="title-sub">
-            Tướng AI tự động áp sát, đỡ đòn &amp; lựa chiêu — <strong>mọi đòn đánh gây sát thương</strong> (đánh thường, kỹ năng, tuyệt chiêu) đều cần bạn giải toán 4 đáp án để quyết định triển khai!
-          </p>
+          <div class="t8m-util-cluster">
+            <button
+              id="btn-title-lang"
+              class="t8m-lang-btn"
+              title="${this.escapeHtml(t('menu.langSwitchTitle'))}"
+              aria-label="${this.escapeHtml(t('menu.langSwitchTitle'))}"
+            >
+              <span class="t8m-unskew">
+                <span class="t8m-globe" aria-hidden="true">🌐</span>
+                <span class="t8m-lang-opt ${lang === 'vi' ? 'active' : ''}">VI</span>
+                <span class="t8m-lang-sep">/</span>
+                <span class="t8m-lang-opt ${lang === 'en' ? 'active' : ''}">EN</span>
+              </span>
+            </button>
 
-          <div class="mode-buttons">
-            <button id="btn-mode-ai" class="btn-gold btn-mode-primary">
-              <span>⚔ ĐẤU TRƯỜNG AI (OFFLINE)</span>
-              <span>▶</span>
+            <button
+              id="btn-title-mute"
+              class="t8m-util-icon-btn ${this.audio.muted ? 'is-muted' : ''}"
+              title="${this.escapeHtml(this.audio.muted ? t('menu.soundOff') : t('menu.soundOn'))}"
+              aria-label="${this.escapeHtml(this.audio.muted ? t('menu.soundOff') : t('menu.soundOn'))}"
+              style="background-image:url('${utilAudioUrl}')"
+            >
+              <span class="t8m-mute-slash" aria-hidden="true"></span>
             </button>
-            <button id="btn-mode-online" class="btn-online-primary">
-              <span>🌐 ĐẤU ONLINE PvP (TẠO PHÒNG / GHÉP TRẬN)</span>
-              <span>⚡</span>
-            </button>
-            <div class="btn-mode-secondary-row">
-              <button id="btn-mode-p2" class="btn-bronze btn-mode-sub">
-                👥 ĐẤU TRÍ 2 NGƯỜI
-                <span>Cùng máy • P1 (1-4) vs P2 (7-0)</span>
-              </button>
-              <button id="btn-mode-train" class="btn-bronze btn-mode-sub">
-                🥋 LUYỆN TẬP GIẢI TOÁN
-                <span>AI tự giao tranh • Liên hoàn đòn</span>
-              </button>
-            </div>
+
+            <button
+              id="btn-title-fs"
+              class="t8m-util-icon-btn ${Boolean(document.fullscreenElement) || this.fillScreenMode ? 'is-active' : ''}"
+              title="${this.escapeHtml(this.getFullscreenTooltip())}"
+              aria-label="${this.escapeHtml(this.getFullscreenTooltip())}"
+              style="background-image:url('${utilFsUrl}')"
+            ></button>
           </div>
-        </div>
+        </header>
 
-        <div class="title-footer">
-          <div><strong>AI Tự Động:</strong> Di chuyển, lướt, đỡ đòn (-65%), chọn combo &amp; tụ tuyệt chiêu</div>
-          <div><strong>Quyền Của Bạn:</strong> Chạm A/B/C/D (hoặc 1–4) để tung đòn • Đúng nhanh = Crit 1.25× • Online bù trễ RTT/2</div>
-        </div>
+        <!-- LAYER 2: Upper-Center Crest & Metallic Logo (Strictly in upper 28%, zero clash overlap) -->
+        <section class="t8m-hero-brand">
+          <div class="t8m-crest">${this.escapeHtml(t('menu.crest'))}</div>
+          ${titleHeroBrandHtml}
+        </section>
+
+        <!-- LAYER 3: Bottom Dock (2 Symmetrical Skewed Cards + Ultra-Slim Control Strip) -->
+        <section class="t8m-bottom-dock">
+          <div class="t8m-mode-row">
+            <button
+              id="btn-mode-ai"
+              class="t8m-mode-card t8m-mode-red"
+              style="--btn-art:url('${btnRedUrl}')"
+            >
+              <span class="t8m-mode-art" aria-hidden="true"></span>
+              <span class="t8m-mode-shimmer" aria-hidden="true"></span>
+              <span class="t8m-mode-content">
+                <span class="t8m-mode-title">${this.escapeHtml(t('menu.modeAiTitle'))}</span>
+                <span class="t8m-mode-sub">${this.escapeHtml(t('menu.modeAiSub'))}</span>
+              </span>
+            </button>
+
+            <button
+              id="btn-mode-online"
+              class="t8m-mode-card t8m-mode-blue"
+              style="--btn-art:url('${btnBlueUrl}')"
+            >
+              <span class="t8m-mode-art" aria-hidden="true"></span>
+              <span class="t8m-mode-shimmer" aria-hidden="true"></span>
+              <span class="t8m-mode-content">
+                <span class="t8m-mode-title">${this.escapeHtml(t('menu.modeOnlineTitle'))}</span>
+                <span class="t8m-mode-sub">${this.escapeHtml(t('menu.modeOnlineSub'))}</span>
+              </span>
+            </button>
+          </div>
+
+          <footer class="t8m-footer-strip">
+            <span><strong>${this.escapeHtml(t('menu.footerAiLabel'))}</strong> ${this.escapeHtml(t('menu.footerAiDesc'))}</span>
+            <span class="t8m-footer-div">|</span>
+            <span><strong>${this.escapeHtml(t('menu.footerControlLabel'))}</strong> ${this.escapeHtml(t('menu.footerControlDesc'))}</span>
+          </footer>
+        </section>
       </div>
     `;
 
-    this.stageFrame.querySelector('#btn-mode-ai')?.addEventListener('click', () => {
+    // Mode Card Events (with subtle hover SFX + confirm SFX)
+    const aiBtn = this.stageFrame.querySelector('#btn-mode-ai');
+    const onlineBtn = this.stageFrame.querySelector('#btn-mode-online');
+
+    aiBtn?.addEventListener('pointerenter', () => this.audio.playSfx('ui_hover'));
+    onlineBtn?.addEventListener('pointerenter', () => this.audio.playSfx('ui_hover'));
+
+    aiBtn?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
-      this.selectedMode = 'VS_AI';
       this.showSelectScreen();
     });
-    this.stageFrame.querySelector('#btn-mode-online')?.addEventListener('click', () => {
+    onlineBtn?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
       this.showOnlineHub();
     });
-    this.stageFrame.querySelector('#btn-mode-p2')?.addEventListener('click', () => {
+
+    // Top-Right Utility Events
+    this.stageFrame.querySelector('#btn-title-lang')?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
-      this.selectedMode = 'VS_P2';
-      this.showSelectScreen();
+      toggleLang();
     });
-    this.stageFrame.querySelector('#btn-mode-train')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.selectedMode = 'TRAINING';
-      this.showSelectScreen();
-    });
+
     this.stageFrame.querySelector('#btn-title-mute')?.addEventListener('click', (e) => {
       const m = this.audio.toggleMute();
-      (e.currentTarget as HTMLElement).textContent = m ? '🔇 TẮT TIẾNG' : '🔊 ÂM THANH';
+      const btn = e.currentTarget as HTMLElement;
+      btn.classList.toggle('is-muted', m);
+      const tip = m ? t('menu.soundOff') : t('menu.soundOn');
+      btn.title = tip;
+      btn.setAttribute('aria-label', tip);
     });
+
     this.stageFrame.querySelector('#btn-title-fs')?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
       this.requestLandscapeFullscreen();
     });
+
+    this.initTitleAmbientFx();
+  }
+
+  private initTitleAmbientFx(): void {
+    const screen = this.stageFrame.querySelector('#t8m-screen') as HTMLElement | null;
+    const bgLayer = this.stageFrame.querySelector('#t8m-bg-layer') as HTMLElement | null;
+    const canvas = this.stageFrame.querySelector('#t8m-fx-canvas') as HTMLCanvasElement | null;
+
+    if (screen && bgLayer) {
+      const onMove = (e: PointerEvent) => {
+        const rect = screen.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        bgLayer.style.setProperty('--px', `${(-nx * 14).toFixed(1)}px`);
+        bgLayer.style.setProperty('--py', `${(-ny * 8).toFixed(1)}px`);
+      };
+      const onLeave = () => {
+        bgLayer.style.setProperty('--px', '0px');
+        bgLayer.style.setProperty('--py', '0px');
+      };
+      screen.addEventListener('pointermove', onMove, { passive: true });
+      screen.addEventListener('pointerleave', onLeave);
+      this.titleParallaxCleanup = () => {
+        screen.removeEventListener('pointermove', onMove);
+        screen.removeEventListener('pointerleave', onLeave);
+      };
+    }
+
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const spawnSpark = (randomY: boolean): MenuSpark => {
+      const x = Math.random() * CANVAS_W;
+      const isBlue = x > CANVAS_W * 0.52 ? Math.random() < 0.85 : Math.random() < 0.15;
+      return {
+        x,
+        y: randomY ? Math.random() * CANVAS_H : CANVAS_H + 10 + Math.random() * 40,
+        vx: (isBlue ? -1 : 1) * (10 + Math.random() * 24) + (Math.random() - 0.5) * 14,
+        vy: -(30 + Math.random() * 64),
+        r: 1.1 + Math.random() * 2.2,
+        alpha: 0.35 + Math.random() * 0.55,
+        isBlue,
+        phase: Math.random() * Math.PI * 2,
+      };
+    };
+
+    const sparks: MenuSpark[] = Array.from({ length: 34 }, () => spawnSpark(true));
+    const rainDrops = Array.from({ length: 24 }, () => ({
+      x: Math.random() * CANVAS_W,
+      y: Math.random() * CANVAS_H,
+      len: 14 + Math.random() * 22,
+      spd: 520 + Math.random() * 280,
+      alpha: 0.08 + Math.random() * 0.12,
+    }));
+
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      if (this.currentScreen !== 'TITLE') return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const sec = now / 1000;
+
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+      // Subtle slanted neon rain streaks
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (const drop of rainDrops) {
+        drop.x -= drop.spd * 0.18 * dt;
+        drop.y += drop.spd * dt;
+        if (drop.y > CANVAS_H + 20) {
+          drop.y = -25;
+          drop.x = Math.random() * (CANVAS_W + 180);
+        }
+        ctx.strokeStyle = `rgba(195, 224, 255, ${drop.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(drop.x, drop.y);
+        ctx.lineTo(drop.x - drop.len * 0.18, drop.y + drop.len);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rising crimson (left) & electric-blue (right) clash embers
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < sparks.length; i++) {
+        const p = sparks[i];
+        p.x += (p.vx + Math.sin(sec * 2.1 + p.phase) * 14) * dt;
+        p.y += p.vy * dt;
+        if (p.y < -12 || p.x < -20 || p.x > CANVAS_W + 20) {
+          sparks[i] = spawnSpark(false);
+          continue;
+        }
+        const fade = Math.min(1, p.y / 140) * (0.65 + 0.35 * Math.sin(sec * 6 + p.phase));
+        const a = p.alpha * fade;
+        ctx.fillStyle = p.isBlue
+          ? `rgba(45, 196, 255, ${a.toFixed(3)})`
+          : `rgba(255, 72, 62, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      this.titleFxRafId = requestAnimationFrame(tick);
+    };
+    this.titleFxRafId = requestAnimationFrame(tick);
   }
 
   // ===========================================================================
-  // SCREEN 2: TEKKEN 8 AAA CHARACTER & STAGE SELECT (OFFLINE)
+  // SCREEN 2: TEKKEN 8 AAA CHARACTER & STAGE SELECT (OFFLINE VS AI)
   // ===========================================================================
   public showSelectScreen(): void {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     this.currentScreen = 'SELECT';
     this.audio.setBgmDucked(false);
@@ -439,15 +723,11 @@ export class AppController {
 
     this.selectScreen = new CharacterSelectScreen(this.stageFrame, {
       variant: 'OFFLINE',
-      mode: this.selectedMode,
       p1CharId: this.p1CharId,
       p2CharId: this.p2CharId,
       arenaId: this.selectedArenaId,
       roundsToWin: this.roundsToWin,
       difficulty: this.selectedDifficulty,
-      onModeChange: (mode) => {
-        this.selectedMode = mode;
-      },
       onCharsChange: (p1Id, p2Id) => {
         this.p1CharId = p1Id;
         this.p2CharId = p2Id;
@@ -474,13 +754,15 @@ export class AppController {
   }
 
   // ===========================================================================
-  // SCREEN 3: LIVE 60 FPS BATTLE ARENA
+  // SCREEN 3: LIVE 60 FPS OFFLINE VS AI BATTLE ARENA
   // ===========================================================================
   public async startBattle(): Promise<void> {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     this.currentScreen = 'BATTLE';
     this.paused = false;
+    this.offlineMatchWinner = null;
     this.renderedMathQuestionId = '';
     this.ghostHp = [1000, 1000];
     this.resetHpDeltaTrackers();
@@ -490,7 +772,6 @@ export class AppController {
     const p2Cfg = ROSTER_MAP[this.p2CharId];
     const arenaCfg = ARENA_MAP[this.selectedArenaId];
 
-    // Preload high-res textures cleanly before starting simulation
     await Promise.all([
       this.skeletalRenderer.preloadCharacter(p1Cfg),
       this.skeletalRenderer.preloadCharacter(p2Cfg),
@@ -505,7 +786,7 @@ export class AppController {
         p1CharId: this.p1CharId,
         p2CharId: this.p2CharId,
         arenaId: this.selectedArenaId,
-        mode: this.selectedMode,
+        mode: 'VS_AI',
         difficulty: this.selectedDifficulty,
         roundsToWin: this.roundsToWin,
       },
@@ -535,8 +816,13 @@ export class AppController {
           else this.p2Ai?.notifyActionDecided(actionKind, outcome);
         },
         onMatchEnd: (winnerIdx) => {
+          this.offlineMatchWinner = winnerIdx;
           this.audio.playBgm('victory');
-          setTimeout(() => this.showMatchSummaryModal(winnerIdx), 1150);
+          setTimeout(() => {
+            if (this.currentScreen === 'BATTLE') {
+              this.showMatchSummaryModal(winnerIdx);
+            }
+          }, 1150);
         },
       }
     );
@@ -544,6 +830,8 @@ export class AppController {
     this.audio.setBgmDucked(false);
     this.audio.playBgm(arenaCfg.bgmTrack);
 
+    const p1Name = getCharName(p1Cfg);
+    const p2Name = getCharName(p2Cfg);
     const orbSlots = (count: number) =>
       Array.from({ length: count }, (_, idx) => `<div class="round-orb" data-orb="${idx}"></div>`).join('');
 
@@ -556,11 +844,11 @@ export class AppController {
           <!-- P1 HUD -->
           <div class="hud-fighter p1">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${p1Cfg.name}" />
+              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${this.escapeHtml(p1Name)}" />
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label">${p1Cfg.name}</span>
+                <span class="hud-name-label" id="p1-hud-name">${this.escapeHtml(p1Name)}</span>
                 <div class="round-orbs" id="p1-orbs">${orbSlots(this.roundsToWin)}</div>
               </div>
               <div class="hp-bar-wrap" id="p1-hp-wrap">
@@ -579,26 +867,26 @@ export class AppController {
                   <div class="sp-tick" style="left:50%"></div>
                   <div class="sp-num" id="p1-sp-num">SP 0 / 100</div>
                 </div>
-                <div class="cd-pill ready" id="p1-cd-pill">TÍCH SP...</div>
+                <div class="cd-pill ready" id="p1-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
               </div>
             </div>
           </div>
 
           <!-- Center Round Timer -->
           <div class="hud-timer-box">
-            <div class="timer-round-label" id="hud-round-label">HIỆP 1</div>
+            <div class="timer-round-label" id="hud-round-label">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
             <div class="timer-digits" id="hud-timer-digits">75</div>
-            <div class="timer-status-tag" id="hud-timer-status">ĐANG GIAO TRANH</div>
+            <div class="timer-status-tag" id="hud-timer-status">${this.escapeHtml(t('battle.statusFighting'))}</div>
           </div>
 
           <!-- P2 HUD -->
           <div class="hud-fighter p2">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${p2Cfg.name}" />
+              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${this.escapeHtml(p2Name)}" />
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label">${p2Cfg.name}</span>
+                <span class="hud-name-label" id="p2-hud-name">${this.escapeHtml(p2Name)}</span>
                 <div class="round-orbs" id="p2-orbs">${orbSlots(this.roundsToWin)}</div>
               </div>
               <div class="hp-bar-wrap" id="p2-hp-wrap">
@@ -617,7 +905,7 @@ export class AppController {
                   <div class="sp-tick" style="right:50%"></div>
                   <div class="sp-num" id="p2-sp-num">SP 0 / 100</div>
                 </div>
-                <div class="cd-pill ready" id="p2-cd-pill">TÍCH SP...</div>
+                <div class="cd-pill ready" id="p2-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
               </div>
             </div>
           </div>
@@ -625,75 +913,70 @@ export class AppController {
 
         <!-- Quick Utility Buttons -->
         <div class="hud-utils">
-          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="Bật/Tắt Âm Thanh">${this.audio.muted ? '🔇' : '🔊'}</button>
-          <button id="btn-hud-pause" class="btn-bronze hud-util-btn" title="Tạm Dừng (P)">⏸</button>
+          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.muteTitle'))}">${this.audio.muted ? '🔇' : '🔊'}</button>
+          <button id="btn-hud-pause" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.pauseTitle'))}">⏸</button>
         </div>
 
         <!-- Punish Window & Round Center Callout -->
-        <div id="punish-banner" class="punish-banner">⚡ CỬA SỔ PHẢN CÔNG • +20% SÁT THƯƠNG!</div>
-        <div id="round-banner" class="round-center-banner">HIỆP 1</div>
+        <div id="punish-banner" class="punish-banner">${this.escapeHtml(t('battle.punishBanner'))}</div>
+        <div id="round-banner" class="round-center-banner">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
 
-        <!-- MATH EXECUTION DECISION OVERLAY (Triggered whenever a fighter prepares an attack!) -->
-        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="Hộp Thoại Giải Toán Triển Khai Đòn">
+        <!-- MATH EXECUTION DECISION OVERLAY -->
+        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="${this.escapeHtml(t('math.dialogAria'))}">
           <div class="math-header">
-            <div id="math-tier-badge" class="math-tier-badge">⚔ ${p1Cfg.name} đang thực hiện đòn đánh</div>
-            <button id="btn-math-cancel" class="btn-math-cancel">✕ BỎ QUA ĐÒN (ESC)</button>
+            <div id="math-tier-badge" class="math-tier-badge"></div>
+            <button id="btn-math-cancel" class="btn-math-cancel">${this.escapeHtml(t('math.cancelBtn'))}</button>
           </div>
 
-          <div id="math-action-sub" class="math-action-sub">
-            Đúng → Triển khai ngay • Sai → Hụt đòn, choáng 0.6s &amp; chuyển hành động tiếp
-          </div>
+          <div id="math-action-sub" class="math-action-sub"></div>
 
           <div class="math-timer-track">
             <div id="math-timer-fill" class="math-timer-fill"></div>
-            <div class="math-crit-marker" title="Ngưỡng Chí Mạng Nhanh (>50% thời gian)"></div>
+            <div class="math-crit-marker" title="${this.escapeHtml(t('math.critMarkerTitle'))}"></div>
           </div>
           <div class="math-timer-labels">
             <span id="math-time-left">6.0s</span>
-            <span id="math-crit-hint">⚡ &gt;50% THỜI GIAN: CHÍ MẠNG 1.25×</span>
+            <span id="math-crit-hint"></span>
           </div>
 
-          <div id="math-anti-guess" class="math-anti-guess-bar">
-            🔒 CHỐNG BẤM BỪA: Đang khóa 1.5s • Tắt Chí Mạng đến khi trả lời đúng!
-          </div>
+          <div id="math-anti-guess" class="math-anti-guess-bar"></div>
 
-          <div id="math-equation" class="math-equation-box">14 × 6 - 29 = ?</div>
+          <div id="math-equation" class="math-equation-box">...</div>
 
           <div id="math-choices" class="math-choices-grid"></div>
-          <div id="math-ai-notice" class="math-ai-notice" style="display:none">
-            ⏳ ${p2Cfg.name} đang tụ lực giải toán — ${p1Cfg.name} đang tự động phòng thủ!
-          </div>
+          <div id="math-ai-notice" class="math-ai-notice" style="display:none"></div>
         </div>
 
-        <!-- Non-Intrusive Bottom Tactical Telemetry Bar (ZERO manual combat buttons!) -->
+        <!-- Non-Intrusive Bottom Tactical Telemetry Bar -->
         <div class="ai-telemetry-bar" id="ai-telemetry-bar">
           <div class="ai-telemetry-side p1">
-            <div class="ai-tag">⚔ ${p1Cfg.name.toUpperCase()} (P1)</div>
-            <div class="ai-intent-text" id="p1-ai-intent">Đang áp sát mục tiêu</div>
-            <div class="ai-plan-pill" id="p1-ai-plan">Dự kiến: ⚔ Đánh Thường</div>
+            <div class="ai-tag" id="p1-ai-tag">⚔ ${this.escapeHtml(p1Name.toUpperCase())} (P1)</div>
+            <div class="ai-intent-text" id="p1-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang áp sát mục tiêu'))}</div>
+            <div class="ai-plan-pill" id="p1-ai-plan"></div>
           </div>
 
           <div class="ai-telemetry-center">
-            <div class="ai-mode-badge">🧠 BẠN QUYẾT ĐỊNH ĐÒN ĐÁNH BẰNG GIẢI TOÁN</div>
-            <div class="ai-mode-hint">Chọn đáp án đúng (Chạm A–D / Phím 1–4) để ${p1Cfg.name} thi triển • Sai → Chuyển hành động tiếp</div>
+            <div class="ai-mode-badge" id="ai-mode-badge">${this.escapeHtml(t('battle.telemetryModeOffline'))}</div>
+            <div class="ai-mode-hint" id="ai-mode-hint">${this.escapeHtml(t('battle.telemetryHintOffline', { name: p1Name }))}</div>
           </div>
 
           <div class="ai-telemetry-side p2">
-            <div class="ai-tag p2-tag">⚔ ${p2Cfg.name.toUpperCase()} (${this.selectedMode === 'VS_P2' ? 'P2 • PHÍM 7–0' : 'ĐỐI THỦ'})</div>
-            <div class="ai-intent-text" id="p2-ai-intent">Đang quan sát</div>
-            <div class="ai-plan-pill" id="p2-ai-plan">Dự kiến: ⚔ Đánh Thường</div>
+            <div class="ai-tag p2-tag" id="p2-ai-tag">⚔ ${this.escapeHtml(p2Name.toUpperCase())} (${this.escapeHtml(t('battle.opponentTag'))})</div>
+            <div class="ai-intent-text" id="p2-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang quan sát'))}</div>
+            <div class="ai-plan-pill" id="p2-ai-plan"></div>
           </div>
         </div>
 
-        <!-- Pause Modal -->
+        <!-- Pause Modal (Includes Live Language Toggle!) -->
         <div id="pause-modal" class="modal-backdrop">
-          <div class="bronze-panel summary-card" style="width:440px">
-            <h2 class="summary-title" style="font-size:30px;margin-bottom:16px">TẠM DỪNG</h2>
+          <div class="bronze-panel summary-card" style="width:450px">
+            <h2 id="pause-modal-title" class="summary-title" style="font-size:30px;margin-bottom:16px">${this.escapeHtml(t('pause.title'))}</h2>
             <div class="summary-actions" style="flex-direction:column">
-              <button id="btn-resume" class="btn-gold">▶ TIẾP TỤC CHIẾN ĐẤU</button>
-              <button id="btn-restart-match" class="btn-bronze">↻ ĐẤU LẠI TỪ ĐẦU</button>
-              <button id="btn-quit-select" class="btn-bronze">⚔ CHỌN LẠI TƯỚNG &amp; SÂN</button>
-              <button id="btn-quit-title" class="btn-bronze">🏠 VỀ TRANG CHỦ</button>
+              <button id="btn-resume" class="btn-gold">${this.escapeHtml(t('pause.resume'))}</button>
+              <button id="btn-pause-lang" class="btn-bronze">${this.escapeHtml(t('pause.langBtn'))}</button>
+              <button id="btn-restart-match" class="btn-bronze">${this.escapeHtml(t('pause.restart'))}</button>
+              <button id="btn-quit-select" class="btn-bronze">${this.escapeHtml(t('pause.reselect'))}</button>
+              <button id="btn-quit-title" class="btn-bronze">${this.escapeHtml(t('pause.mainMenu'))}</button>
             </div>
           </div>
         </div>
@@ -714,6 +997,10 @@ export class AppController {
     });
     this.stageFrame.querySelector('#btn-hud-pause')?.addEventListener('click', () => this.togglePause());
     this.stageFrame.querySelector('#btn-resume')?.addEventListener('click', () => this.togglePause());
+    this.stageFrame.querySelector('#btn-pause-lang')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      toggleLang();
+    });
     this.stageFrame.querySelector('#btn-restart-match')?.addEventListener('click', () => this.startBattle());
     this.stageFrame.querySelector('#btn-quit-select')?.addEventListener('click', () => this.showSelectScreen());
     this.stageFrame.querySelector('#btn-quit-title')?.addEventListener('click', () => this.showTitleScreen());
@@ -724,6 +1011,45 @@ export class AppController {
     this.rafId = requestAnimationFrame((ts) => this.loop(ts));
   }
 
+  private refreshOfflineBattleLocale(): void {
+    if (!this.battle) return;
+    const p1Name = getCharName(this.battle.fighters[0].config);
+    const p2Name = getCharName(this.battle.fighters[1].config);
+
+    const setText = (sel: string, text: string) => {
+      const el = this.stageFrame.querySelector(sel);
+      if (el) el.textContent = text;
+    };
+
+    setText('#p1-hud-name', p1Name);
+    setText('#p2-hud-name', p2Name);
+    setText('#punish-banner', t('battle.punishBanner'));
+    setText('#btn-math-cancel', t('math.cancelBtn'));
+    setText('#p1-ai-tag', `⚔ ${p1Name.toUpperCase()} (P1)`);
+    setText('#p2-ai-tag', `⚔ ${p2Name.toUpperCase()} (${t('battle.opponentTag')})`);
+    setText('#ai-mode-badge', t('battle.telemetryModeOffline'));
+    setText('#ai-mode-hint', t('battle.telemetryHintOffline', { name: p1Name }));
+    setText('#pause-modal-title', t('pause.title'));
+    setText('#btn-resume', t('pause.resume'));
+    setText('#btn-pause-lang', t('pause.langBtn'));
+    setText('#btn-restart-match', t('pause.restart'));
+    setText('#btn-quit-select', t('pause.reselect'));
+    setText('#btn-quit-title', t('pause.mainMenu'));
+
+    const muteBtn = this.stageFrame.querySelector('#btn-hud-mute');
+    if (muteBtn) muteBtn.setAttribute('title', t('battle.muteTitle'));
+    const pauseBtn = this.stageFrame.querySelector('#btn-hud-pause');
+    if (pauseBtn) pauseBtn.setAttribute('title', t('battle.pauseTitle'));
+
+    if (this.battle.mathSession) {
+      this.syncMathOverlay(this.battle.mathSession);
+    }
+    if (this.offlineMatchWinner !== null) {
+      this.showMatchSummaryModal(this.offlineMatchWinner);
+    }
+    this.syncBattleHud();
+  }
+
   private togglePause(): void {
     if (this.currentScreen !== 'BATTLE' || !this.battle || this.battle.roundPhase === 'MATCH_OVER') return;
     this.paused = !this.paused;
@@ -731,18 +1057,14 @@ export class AppController {
     modal?.classList.toggle('visible', this.paused);
   }
 
-  private handleMathKeyShortcut(playerIndex: 0 | 1, key: ChoiceKey): void {
+  private handleMathKeyShortcut(key: ChoiceKey): void {
     if (this.currentScreen === 'ONLINE_BATTLE') {
-      if (playerIndex === 0) {
-        this.submitOnlineMathChoice(key);
-      }
+      this.submitOnlineMathChoice(key);
       return;
     }
     if (!this.battle || this.battle.combatState !== 'MATH_BREAK' || !this.battle.mathSession) return;
     const s = this.battle.mathSession;
-    // In 2P Duel, ensure P1 keys (1-4) only answer P1 prompts and P2 keys (7-0) only answer P2 prompts
-    if (this.selectedMode === 'VS_P2' && s.responderIndex !== playerIndex) return;
-    if (this.selectedMode !== 'VS_P2' && s.responderIndex === 1) return;
+    if (s.responderIndex === 1) return;
     this.battle.submitMathChoice(key);
   }
 
@@ -753,7 +1075,7 @@ export class AppController {
     }
     if (!this.battle || this.battle.combatState !== 'MATH_BREAK' || !this.battle.mathSession) return;
     const s = this.battle.mathSession;
-    if (this.selectedMode !== 'VS_P2' && s.responderIndex === 1) return;
+    if (s.responderIndex === 1) return;
     this.battle.submitMathChoice(key);
   }
 
@@ -764,7 +1086,7 @@ export class AppController {
     }
     if (!this.battle || this.battle.combatState !== 'MATH_BREAK' || !this.battle.mathSession) return;
     const s = this.battle.mathSession;
-    if (this.selectedMode !== 'VS_P2' && s.responderIndex === 1) return;
+    if (s.responderIndex === 1) return;
     this.battle.cancelMathBreak();
   }
 
@@ -789,7 +1111,6 @@ export class AppController {
     if (!this.paused) {
       this.accumulator += frameSec;
       while (this.accumulator >= FIXED_DT) {
-        // BOTH fighters are piloted 100% autonomously by Combat AI!
         const p1In = this.p1Ai!.computeInput(this.battle, 0, FIXED_DT);
         const p2In = this.p2Ai!.computeInput(this.battle, 1, FIXED_DT);
 
@@ -846,16 +1167,25 @@ export class AppController {
 
     const screenFloating = bm.floatingTexts.map((ft) => ({
       ...ft,
+      text: localizeRuntimeText(ft.text),
+      subtext: ft.subtext ? localizeRuntimeText(ft.subtext) : undefined,
       x: this.worldToScreenX(ft.x),
       y: groundY - ft.y,
     }));
+
+    const localizedCutIn = bm.cutIn
+      ? {
+          ...bm.cutIn,
+          skillName: getCharSkillName(bm.cutIn.character, bm.cutIn.tier === 'tier2' ? 't2' : 't1'),
+        }
+      : null;
 
     this.arenaRenderer.renderForegroundVFX(
       ctx,
       bm.arena,
       bm.projectiles,
       screenFloating,
-      bm.cutIn,
+      localizedCutIn,
       (cid) => this.skeletalRenderer.getPortrait(cid),
       CANVAS_W,
       CANVAS_H,
@@ -884,10 +1214,6 @@ export class AppController {
     }
   }
 
-  /**
-   * Drives dramatic, multi-tier damage number sequences (-55, -165!, -310 ⚡) directly on the
-   * big P1/P2 top HP bars so both players immediately feel damage dealt and received.
-   */
   private updateHpBarDeltaVfx(
     fighterIdx: 0 | 1,
     currentHp: number,
@@ -897,14 +1223,12 @@ export class AppController {
     const now = performance.now();
     const prefix = fighterIdx === 0 ? 'p1' : 'p2';
 
-    // Round transition reset: never pop fake +1000 heal numbers when starting Round 2/3/etc.
     if (roundNumber !== this.lastTrackedRound) {
       this.resetHpDeltaTrackers(roundNumber);
       this.lastTrackedHp[fighterIdx] = currentHp;
       return;
     }
 
-    // Hide cumulative burst badge smoothly once the combo window expires
     const comboBadge = this.stageFrame.querySelector(`#${prefix}-hp-combo-loss`) as HTMLElement | null;
     if (this.hpBurstTotal[fighterIdx] > 0 && now >= this.hpBurstResetAt[fighterIdx]) {
       this.hpBurstTotal[fighterIdx] = 0;
@@ -918,7 +1242,6 @@ export class AppController {
 
     const delta = currCeil - prevCeil;
     if (delta === 0) return;
-    // Ignore full-bar resets (e.g. Training dummy full reset or reconnect full restore)
     if (delta > 260) return;
 
     const layer = this.stageFrame.querySelector(`#${prefix}-hp-delta-layer`) as HTMLElement | null;
@@ -940,15 +1263,13 @@ export class AppController {
       const tier: 'normal' | 'heavy' | 'crit' = dmg >= 220 ? 'crit' : dmg >= 100 ? 'heavy' : 'normal';
       const staggerPx = ((this.hpBurstCount[fighterIdx] - 1) % 4) * 18 * (fighterIdx === 0 ? 1 : -1);
 
-      // Shake & flash the big HP bar on impact
       const track = this.stageFrame.querySelector(`#${prefix}-hp-track`) as HTMLElement | null;
       if (track) {
         track.classList.remove('hp-hit-shake', 'hp-crit-shake');
-        void track.offsetWidth; // trigger CSS animation restart cleanly
+        void track.offsetWidth;
         track.classList.add(tier === 'normal' ? 'hp-hit-shake' : 'hp-crit-shake');
       }
 
-      // Spawn crisp floating damage pop anchored near the exact chunked HP edge
       const pop = document.createElement('span');
       pop.className = `hp-delta-pop ${tier}`;
       pop.textContent = tier === 'crit' ? `-${dmg} ⚡` : tier === 'heavy' ? `-${dmg}!` : `-${dmg}`;
@@ -962,15 +1283,13 @@ export class AppController {
       const ttl = tier === 'crit' ? 1580 : tier === 'heavy' ? 1380 : 1180;
       window.setTimeout(() => pop.remove(), ttl);
 
-      // Update cumulative sequence badge right on the HP bar
       if (comboBadge) {
         const hits = this.hpBurstCount[fighterIdx];
         const total = this.hpBurstTotal[fighterIdx];
-        comboBadge.textContent = hits >= 2 ? `-${total} (${hits} ĐÒN)` : `-${total}`;
+        comboBadge.textContent = hits >= 2 ? t('battle.hitsBurst', { total, hits }) : `-${total}`;
         comboBadge.classList.add('visible');
       }
     } else if (delta >= 15) {
-      // Genuine healing skill (Aria / Snorlax / Buu)
       const pop = document.createElement('span');
       pop.className = 'hp-delta-pop heal';
       pop.textContent = `+${delta}`;
@@ -1021,16 +1340,16 @@ export class AppController {
       const cdPill = this.stageFrame.querySelector(`#${prefix}-cd-pill`) as HTMLElement | null;
       if (cdPill) {
         if (f.mathBreakCooldown > 0.05) {
-          cdPill.textContent = `CD CHIÊU ${f.mathBreakCooldown.toFixed(1)}s`;
+          cdPill.textContent = t('battle.cdSkill', { sec: f.mathBreakCooldown.toFixed(1) });
           cdPill.className = 'cd-pill cooling';
         } else if (f.sp >= TIER2_SP_COST) {
-          cdPill.textContent = 'ULTI SẴN SÀNG';
+          cdPill.textContent = t('battle.ultiReady');
           cdPill.className = 'cd-pill ready';
         } else if (f.sp >= TIER1_SP_COST) {
-          cdPill.textContent = 'CHIÊU 1 SẴN SÀNG';
+          cdPill.textContent = t('battle.skill1Ready');
           cdPill.className = 'cd-pill ready';
         } else {
-          cdPill.textContent = 'TÍCH SP...';
+          cdPill.textContent = t('battle.chargeSp');
           cdPill.className = 'cd-pill';
         }
       }
@@ -1038,32 +1357,30 @@ export class AppController {
       const orbs = this.stageFrame.querySelectorAll(`#${prefix}-orbs .round-orb`);
       orbs.forEach((orb, idx) => orb.classList.toggle('won', idx < f.roundsWon));
 
-      // Live Autonomous AI Telemetry Readout
       const intentEl = this.stageFrame.querySelector(`#${prefix}-ai-intent`);
       const planEl = this.stageFrame.querySelector(`#${prefix}-ai-plan`);
-      if (intentEl) intentEl.textContent = f.aiIntentLabel;
-      if (planEl) planEl.textContent = `Dự kiến: ${f.aiNextPlanLabel}`;
+      if (intentEl) intentEl.textContent = localizeRuntimeText(f.aiIntentLabel);
+      if (planEl) planEl.textContent = t('battle.planPrefix', { plan: localizeRuntimeText(f.aiNextPlanLabel) });
     }
 
-    // Center Round Timer
     const rLabel = this.stageFrame.querySelector('#hud-round-label');
     const tDigits = this.stageFrame.querySelector('#hud-timer-digits');
     const tStatus = this.stageFrame.querySelector('#hud-timer-status');
     const isPausedClock = bm.combatState === 'MATH_BREAK' || bm.combatState === 'RESOLVE';
-    if (rLabel) rLabel.textContent = bm.config.mode === 'TRAINING' ? 'LUYỆN TẬP' : `HIỆP ${bm.roundNumber}`;
+    if (rLabel) rLabel.textContent = t('battle.round', { n: bm.roundNumber });
     if (tDigits) {
-      tDigits.textContent = bm.config.mode === 'TRAINING' ? '∞' : String(Math.ceil(bm.roundTimerSec));
+      tDigits.textContent = String(Math.ceil(bm.roundTimerSec));
       tDigits.classList.toggle('paused', isPausedClock);
     }
     if (tStatus) {
       tStatus.textContent =
         bm.combatState === 'MATH_BREAK'
-          ? 'TẠM DỪNG • QUYẾT ĐÒN'
+          ? t('battle.statusMathBreak')
           : bm.combatState === 'PUNISH_WINDOW'
-          ? 'PHẢN CÔNG +20%'
+          ? t('battle.statusPunish')
           : bm.combatState === 'RESOLVE'
-          ? 'TRIỂN KHAI ĐÒN'
-          : 'ĐANG GIAO TRANH';
+          ? t('battle.statusResolve')
+          : t('battle.statusFighting');
       tStatus.classList.toggle('paused', isPausedClock);
     }
 
@@ -1072,7 +1389,7 @@ export class AppController {
 
     const rBanner = this.stageFrame.querySelector('#round-banner');
     if (rBanner) {
-      rBanner.textContent = bm.roundBannerText;
+      rBanner.textContent = localizeRuntimeText(bm.roundBannerText);
       rBanner.classList.toggle('visible', Boolean(bm.roundBannerText));
     }
 
@@ -1105,41 +1422,55 @@ export class AppController {
     const aiNotice = overlay.querySelector('#math-ai-notice') as HTMLElement;
     const critHint = overlay.querySelector('#math-crit-hint') as HTMLElement;
 
-    const responderName = this.battle!.fighters[session.responderIndex].config.name;
-    const otherHeroName = this.battle!.fighters[1 - session.responderIndex].config.name;
+    const responderCfg = this.battle!.fighters[session.responderIndex].config;
+    const otherCfg = this.battle!.fighters[1 - session.responderIndex].config;
+    const responderName = getCharName(responderCfg);
+    const otherHeroName = getCharName(otherCfg);
     const comboMatch = session.actionLabel.match(/Combo \d+\/\d+/);
     const lightComboSuffix = comboMatch ? ` (${comboMatch[0]})` : '';
+    const locT1 = getCharSkillName(responderCfg, 't1');
+    const locT2 = getCharSkillName(responderCfg, 't2');
 
     if (session.isCounterMath) {
-      badge.textContent = `⚡ ${responderName} đang thực hiện phá chiêu • ${session.timeLimitSec}s`;
+      badge.textContent = t('math.badgeCounter', { name: responderName, sec: session.timeLimitSec });
       badge.className = 'math-tier-badge counter';
-      subEl.textContent = `${responderName} đang phản chiêu: Trả lời đúng để PHÁ TAN tuyệt chiêu đối thủ & gây choáng!`;
+      subEl.textContent = t('math.subCounter', { name: responderName });
     } else if (session.actionKind === 'light') {
-      badge.textContent = `⚔ ${responderName} đang thực hiện đánh thường${lightComboSuffix} • ${session.timeLimitSec}s`;
+      badge.textContent = t('math.badgeLight', {
+        name: responderName,
+        combo: lightComboSuffix,
+        sec: session.timeLimitSec,
+      });
       badge.className = 'math-tier-badge light';
-      subEl.textContent = `Chọn đáp án đúng để ${responderName} tung đòn ngay • Sai → Hụt đòn & chuyển hành động tiếp`;
+      subEl.textContent = t('math.subLight', { name: responderName });
     } else if (session.actionKind === 'tier2') {
-      badge.textContent = `👑 ${responderName} đang thực hiện tuyệt chiêu: ${session.actionLabel} • ${session.timeLimitSec}s`;
+      badge.textContent = t('math.badgeTier2', {
+        name: responderName,
+        skill: locT2,
+        sec: session.timeLimitSec,
+      });
       badge.className = 'math-tier-badge';
-      subEl.textContent = `${responderName} tụ Tuyệt Chiêu (50 SP): Đúng → Bùng nổ Cut-In • Sai → Choáng & mở Phản Công`;
+      subEl.textContent = t('math.subTier2', { name: responderName });
     } else {
-      badge.textContent = `🔥 ${responderName} đang thực hiện chiêu 1: ${session.actionLabel} • ${session.timeLimitSec}s`;
+      badge.textContent = t('math.badgeTier1', {
+        name: responderName,
+        skill: locT1,
+        sec: session.timeLimitSec,
+      });
       badge.className = 'math-tier-badge tier1';
-      subEl.textContent = `${responderName} tụ Kỹ Năng (25 SP): Đúng → Tung chiêu • Sai → Choáng 0.6s & chuyển hành động tiếp`;
+      subEl.textContent = t('math.subTier1', { name: responderName });
     }
 
     cancelBtn.style.display = isAiAnswering || session.locked ? 'none' : 'inline-block';
     eqBox.textContent = session.question.prompt_text;
 
-    const fastBonusText = session.actionKind === 'light' ? 'CHÍ MẠNG 1.25× (+4 SP THƯỞNG)' : 'CHÍ MẠNG 1.25× (+25 SP)';
+    const fastBonusText =
+      session.actionKind === 'light' ? t('math.critLightBonus') : t('math.critSkillBonus');
     critHint.textContent = session.critDisabled
-      ? '⚠ TẮT CHÍ MẠNG (Do sai ≥ 2 câu liên tiếp)'
-      : `⚡ ≤ ${session.fastThresholdSec.toFixed(1)}s: ${fastBonusText}`;
+      ? t('math.critDisabled')
+      : t('math.critHint', { sec: session.fastThresholdSec.toFixed(1), bonus: fastBonusText });
 
-    const keyHints =
-      this.selectedMode === 'VS_P2' && session.responderIndex === 1
-        ? ['7', '8', '9', '0']
-        : ['1', '2', '3', '4'];
+    const keyHints = ['1', '2', '3', '4'];
 
     if (this.renderedMathQuestionId !== session.question.question_id) {
       this.renderedMathQuestionId = session.question.question_id;
@@ -1164,7 +1495,10 @@ export class AppController {
       }
     }
 
-    aiNotice.textContent = `⏳ ${responderName} đang tụ lực giải toán — ${otherHeroName} đang tự động phòng thủ!`;
+    aiNotice.textContent = t('math.aiSolvingNotice', {
+      responder: responderName,
+      other: otherHeroName,
+    });
     aiNotice.style.display = isAiAnswering ? 'block' : 'none';
 
     if (session.locked) {
@@ -1212,14 +1546,14 @@ export class AppController {
       antiBar.classList.toggle('visible', session.critDisabled);
       if (inLockWait) {
         const waitLeft = (session.lockDelaySec - session.elapsedSec).toFixed(1);
-        antiBar.textContent = `🔒 KHÓA CHỐNG BẤM BỪA: Chờ ${waitLeft}s để chọn • Tắt Chí Mạng!`;
+        antiBar.textContent = t('math.antiGuessLock', { sec: waitLeft });
       } else if (session.critDisabled) {
-        antiBar.textContent = '⚠ PHẠT CHỐNG BẤM BỪA: Tắt thưởng Chí Mạng 1.25× cho đến khi trả lời đúng!';
+        antiBar.textContent = t('math.antiGuessNoCrit');
       }
     }
 
     if (choicesBox && !session.locked) {
-      const isAiAnswering = this.selectedMode !== 'VS_P2' && session.responderIndex === 1;
+      const isAiAnswering = session.responderIndex === 1;
       choicesBox.querySelectorAll<HTMLButtonElement>('[data-choice-key]').forEach((btn) => {
         btn.disabled = isAiAnswering || inLockWait;
         btn.classList.toggle('lock-wait', inLockWait);
@@ -1235,6 +1569,10 @@ export class AppController {
 
     const winner = this.battle.fighters[winnerIdx];
     const [p1, p2] = this.battle.fighters;
+    const winnerName = getCharName(winner.config);
+    const p1Name = getCharName(p1.config);
+    const p2Name = getCharName(p2.config);
+    const arenaName = getArenaName(this.battle.arena);
 
     const acc = (f: typeof p1) => {
       const total = f.correctMathCount + f.wrongMathCount;
@@ -1243,36 +1581,36 @@ export class AppController {
 
     body.innerHTML = `
       <div class="summary-header">
-        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winner.config)}" alt="${winner.config.name}" />
+        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winner.config)}" alt="${this.escapeHtml(winnerName)}" />
         <div class="summary-title-col">
-          <div class="summary-kicker">CHIẾN THẮNG CHUNG CUỘC • ${winnerIdx === 0 ? 'NGƯỜI CHƠI 1' : this.selectedMode === 'VS_AI' ? 'ĐỐI THỦ AI' : 'NGƯỜI CHƠI 2'}</div>
-          <h2 class="summary-title">${winner.config.name}</h2>
-          <div class="summary-score">TỈ SỐ HIỆP: ${p1.roundsWon} — ${p2.roundsWon} • Sân: ${this.battle.arena.name}</div>
+          <div class="summary-kicker">${this.escapeHtml(winnerIdx === 0 ? t('summary.victoryOffline') : t('summary.defeatOffline'))}</div>
+          <h2 class="summary-title">${this.escapeHtml(winnerName)}</h2>
+          <div class="summary-score">${this.escapeHtml(t('summary.scoreLine', { p1: p1.roundsWon, p2: p2.roundsWon, arena: arenaName }))}</div>
         </div>
       </div>
 
       <div class="summary-stats-grid">
         <div class="summary-player-box">
-          <h3>P1 • ${p1.config.name}</h3>
-          <div class="summary-stat-line"><span>Tổng sát thương:</span><strong>${p1.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>Giải toán đúng:</span><strong>${p1.correctMathCount} câu (${acc(p1)})</strong></div>
-          <div class="summary-stat-line"><span>Chí Mạng Nhanh (1.25×):</span><strong>${p1.fastCritCount} lần</strong></div>
-          <div class="summary-stat-line"><span>Trả lời sai / Hết giờ:</span><strong>${p1.wrongMathCount} lần</strong></div>
+          <h3>P1 • ${this.escapeHtml(p1Name)}</h3>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p1.totalDamageDealt}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p1.correctMathCount, acc: acc(p1) }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.fastCritCount }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.wrongMathCount }))}</strong></div>
         </div>
 
         <div class="summary-player-box">
-          <h3>P2 • ${p2.config.name}</h3>
-          <div class="summary-stat-line"><span>Tổng sát thương:</span><strong>${p2.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>Giải toán đúng:</span><strong>${p2.correctMathCount} câu (${acc(p2)})</strong></div>
-          <div class="summary-stat-line"><span>Chí Mạng Nhanh (1.25×):</span><strong>${p2.fastCritCount} lần</strong></div>
-          <div class="summary-stat-line"><span>Trả lời sai / Hết giờ:</span><strong>${p2.wrongMathCount} lần</strong></div>
+          <h3>CPU • ${this.escapeHtml(p2Name)}</h3>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p2.totalDamageDealt}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p2.correctMathCount, acc: acc(p2) }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.fastCritCount }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.wrongMathCount }))}</strong></div>
         </div>
       </div>
 
       <div class="summary-actions">
-        <button id="btn-sum-rematch" class="btn-gold">⚔ TÁI ĐẤU NGAY</button>
-        <button id="btn-sum-select" class="btn-bronze">ĐỔI TƯỚNG &amp; SÂN ĐẤU</button>
-        <button id="btn-sum-title" class="btn-bronze">TRANG CHỦ</button>
+        <button id="btn-sum-rematch" class="btn-gold">${this.escapeHtml(t('summary.rematchOffline'))}</button>
+        <button id="btn-sum-select" class="btn-bronze">${this.escapeHtml(t('summary.changeFighter'))}</button>
+        <button id="btn-sum-title" class="btn-bronze">${this.escapeHtml(t('summary.mainMenu'))}</button>
       </div>
     `;
 
@@ -1318,21 +1656,21 @@ export class AppController {
   private formatPingBadgeText(): { label: string; cls: string } {
     if (this.onlineStatus === 'CONNECTING') {
       return {
-        label: this.onlineRoom ? '🟡 ĐANG KẾT NỐI LẠI...' : '🟡 ĐANG KẾT NỐI MÁY CHỦ...',
+        label: this.onlineRoom ? t('online.pingReconnecting') : t('online.pingConnecting'),
         cls: 'ping-badge warn',
       };
     }
     if (this.onlineStatus === 'DISCONNECTED') {
-      return { label: '🔴 CHƯA KẾT NỐI MÁY CHỦ', cls: 'ping-badge bad' };
+      return { label: t('online.pingDisconnected'), cls: 'ping-badge bad' };
     }
     const ms = Math.max(1, this.onlineRttMs || 1);
     if (ms <= 60) {
-      return { label: `🟢 ONLINE • ${ms} ms`, cls: 'ping-badge good' };
+      return { label: t('online.pingGood', { ms }), cls: 'ping-badge good' };
     }
     if (ms <= 120) {
-      return { label: `🟡 ONLINE • ${ms} ms`, cls: 'ping-badge warn' };
+      return { label: t('online.pingWarn', { ms }), cls: 'ping-badge warn' };
     }
-    return { label: `🔴 PING CAO • ${ms} ms`, cls: 'ping-badge bad' };
+    return { label: t('online.pingBad', { ms }), cls: 'ping-badge bad' };
   }
 
   private updateOnlineConnectionBadges(): void {
@@ -1355,7 +1693,7 @@ export class AppController {
     const el = this.stageFrame.querySelector('#online-error-banner') as HTMLElement | null;
     if (!el) return;
     if (this.onlineError) {
-      el.textContent = `⚠ ${this.onlineError}`;
+      el.textContent = `⚠ ${localizeRuntimeText(this.onlineError)}`;
       el.classList.add('visible');
     } else {
       el.textContent = '';
@@ -1372,7 +1710,7 @@ export class AppController {
       return true;
     } catch (err) {
       this.onlineError =
-        err instanceof Error ? err.message : 'Không thể kết nối máy chủ WebSocket Online.';
+        err instanceof Error ? err.message : t('online.errConnectFailed');
       this.renderOnlineErrorBanner();
       return false;
     }
@@ -1383,6 +1721,7 @@ export class AppController {
   // ===========================================================================
   public showOnlineHub(): void {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     if (this.onlineRoom) {
       this.onlineClient.leaveRoom();
@@ -1393,18 +1732,25 @@ export class AppController {
     this.onlineMirror = null;
     this.onlineMathPrompt = null;
     this.onlineMatchWinner = null;
+    this.onlineMatchEndFighters = null;
     this.audio.setBgmDucked(false);
     this.audio.playBgm('menu');
 
-    // Auto-connect to the unified WebSocket server
     void this.ensureOnlineConnected();
 
+    const lang = getLang();
     const hero = ROSTER_MAP[this.onlineCharId] || ROSTER[0];
+    const heroName = getCharName(hero);
+    const heroTitle = getCharTitle(hero);
+    const heroWeapon = getCharWeaponDesc(hero);
+    const heroT1 = getCharSkillName(hero, 't1');
+    const heroT2 = getCharSkillName(hero, 't2');
+
     const weaponIcons = hero.anchors
       .filter((a) => a.spritePath)
       .map(
         (a) =>
-          `<img class="preview-weapon-thumb" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${a.weaponName}" title="${a.weaponName}" />`
+          `<img class="preview-weapon-thumb" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${this.escapeHtml(a.weaponName)}" title="${this.escapeHtml(a.weaponName)}" />`
       )
       .join('');
     const ping = this.formatPingBadgeText();
@@ -1412,112 +1758,116 @@ export class AppController {
     this.stageFrame.innerHTML = `
       <div class="online-hub-screen">
         <div class="bronze-panel select-header">
-          <button id="btn-online-back-title" class="btn-bronze">◀ TRANG CHỦ</button>
-          <h1>🌐 ĐẤU TRƯỜNG ONLINE PvP</h1>
+          <button id="btn-online-back-title" class="btn-bronze">${this.escapeHtml(t('online.backHome'))}</button>
+          <h1>${this.escapeHtml(t('online.hubTitle'))}</h1>
           <div class="online-header-right">
+            <button id="btn-online-lang" class="btn-bronze" style="padding:5px 10px;font-size:11px" title="${this.escapeHtml(t('menu.langSwitchTitle'))}">
+              🌐 <span class="${lang === 'vi' ? 't8-lang-on' : ''}">VI</span>/<span class="${lang === 'en' ? 't8-lang-on' : ''}">EN</span>
+            </button>
             <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
-            <button id="btn-online-reconnect" class="btn-bronze" style="padding:5px 10px;font-size:11px">↻ KẾT NỐI LẠI</button>
+            <button id="btn-online-reconnect" class="btn-bronze" style="padding:5px 10px;font-size:11px">${this.escapeHtml(t('online.reconnect'))}</button>
           </div>
         </div>
 
         <div class="online-hub-grid">
           <!-- Left Column: Warrior Profile & Quick Fighter Pick -->
           <div class="bronze-panel online-profile-panel">
-            <div class="online-section-title">HỒ SƠ CHIẾN BINH CỦA BẠN</div>
-            <label class="online-input-label" for="online-name-input">Tên hiển thị trong trận (tối đa 18 ký tự)</label>
+            <div class="online-section-title">${this.escapeHtml(t('online.profileTitle'))}</div>
+            <label class="online-input-label" for="online-name-input">${this.escapeHtml(t('online.nameLabel'))}</label>
             <input
               id="online-name-input"
               class="online-text-input"
               type="text"
               maxlength="18"
               value="${this.escapeHtml(this.onlinePlayerName)}"
-              placeholder="Nhập tên của bạn..."
+              placeholder="${this.escapeHtml(t('online.namePlaceholder'))}"
             />
 
             <div class="online-hero-showcase">
               <div class="preview-sprite-box" style="height:175px;flex:none">
-                <img class="preview-char-img" style="max-height:170px" src="${getCharacterSpriteUrl(hero)}" alt="${hero.name}" />
+                <img class="preview-char-img" style="max-height:170px" src="${getCharacterSpriteUrl(hero)}" alt="${this.escapeHtml(heroName)}" />
                 ${weaponIcons ? `<div class="preview-weapons-dock">${weaponIcons}</div>` : ''}
               </div>
               <div class="online-hero-meta">
-                <div class="preview-char-name" style="font-size:20px">${hero.name}</div>
-                <div class="preview-char-title">${hero.title} • ${hero.folder}</div>
-                <div class="preview-weapon">⚔ ${hero.weaponDescription}</div>
+                <div class="preview-char-name" style="font-size:20px">${this.escapeHtml(heroName)}</div>
+                <div class="preview-char-title">${this.escapeHtml(heroTitle)} • ${hero.folder}</div>
+                <div class="preview-weapon">⚔ ${this.escapeHtml(heroWeapon)}</div>
                 <div class="preview-skills" style="border-top:none;padding-top:2px">
-                  <div><b>Chiêu 1 (25 SP):</b> ${hero.skills.t1Name}</div>
-                  <div><b>Ulti (50 SP):</b> ${hero.skills.t2Name}</div>
+                  <div><b>${this.escapeHtml(t('online.skill1Short'))}</b> ${this.escapeHtml(heroT1)}</div>
+                  <div><b>${this.escapeHtml(t('online.ultiShort'))}</b> ${this.escapeHtml(heroT2)}</div>
                 </div>
               </div>
             </div>
 
-            <div class="online-mini-roster-label">Chọn nhanh tướng xuất trận (có thể đổi tiếp trong phòng chờ):</div>
+            <div class="online-mini-roster-label">${this.escapeHtml(t('online.quickPickLabel'))}</div>
             <div class="online-mini-roster">
-              ${ROSTER.map(
-                (c) => `
+              ${ROSTER.map((c) => {
+                const cName = getCharName(c);
+                return `
                   <button
                     class="char-tile online-mini-tile ${c.character_id === this.onlineCharId ? 'sel-p1' : ''}"
                     data-hub-char="${c.character_id}"
-                    title="${c.name}"
+                    title="${this.escapeHtml(cName)}"
                   >
-                    <img src="${getCharacterPortraitUrl(c)}" alt="${c.name}" />
-                    <div class="char-tile-name">${c.name}</div>
+                    <img src="${getCharacterPortraitUrl(c)}" alt="${this.escapeHtml(cName)}" />
+                    <div class="char-tile-name">${this.escapeHtml(cName)}</div>
                   </button>
-                `
-              ).join('')}
+                `;
+              }).join('')}
             </div>
           </div>
 
           <!-- Right Column: Matchmaking, Create Room, Join by Code -->
           <div class="bronze-panel online-actions-panel">
-            <div class="online-section-title">CHỌN PHƯƠNG THỨC THI ĐẤU ONLINE</div>
+            <div class="online-section-title">${this.escapeHtml(t('online.actionsTitle'))}</div>
             <div id="online-error-banner" class="online-error-banner ${this.onlineError ? 'visible' : ''}">
-              ${this.onlineError ? `⚠ ${this.escapeHtml(this.onlineError)}` : ''}
+              ${this.onlineError ? `⚠ ${this.escapeHtml(localizeRuntimeText(this.onlineError))}` : ''}
             </div>
 
             <div class="online-action-card highlight">
               <div class="online-card-info">
-                <h3>⚡ GHÉP TRẬN NHANH (QUICK MATCH)</h3>
-                <p>Tự động tìm đối thủ đang chờ hoặc mở sảnh chờ công khai để ghép đôi ngay lập tức.</p>
+                <h3>${this.escapeHtml(t('online.quickMatchTitle'))}</h3>
+                <p>${this.escapeHtml(t('online.quickMatchDesc'))}</p>
               </div>
-              <button id="btn-online-quick" class="btn-gold online-card-btn">⚡ TÌM TRẬN NGAY</button>
+              <button id="btn-online-quick" class="btn-gold online-card-btn">${this.escapeHtml(t('online.quickMatchBtn'))}</button>
             </div>
 
             <div class="online-action-card">
               <div class="online-card-info">
-                <h3>🏰 TẠO PHÒNG RIÊNG (MÃ 6 KÝ TỰ)</h3>
-                <p>Mở phòng riêng nhận mã <strong>TCXXXX</strong>, tự chọn 3 sân đấu Parallax &amp; thể thức Bo1/Bo3/Bo5 để mời bạn bè.</p>
+                <h3>${this.escapeHtml(t('online.createRoomTitle'))}</h3>
+                <p>${t('online.createRoomDesc', { stageCount: ARENAS.length })}</p>
               </div>
-              <button id="btn-online-create" class="btn-bronze online-card-btn">🏰 TẠO PHÒNG</button>
+              <button id="btn-online-create" class="btn-bronze online-card-btn">${this.escapeHtml(t('online.createRoomBtn'))}</button>
             </div>
 
             <div class="online-action-card">
               <div class="online-card-info">
-                <h3>🔑 VÀO PHÒNG BẰNG MÃ</h3>
-                <p>Nhập mã phòng bạn bè vừa chia sẻ (không phân biệt chữ hoa/thường).</p>
+                <h3>${this.escapeHtml(t('online.joinRoomTitle'))}</h3>
+                <p>${this.escapeHtml(t('online.joinRoomDesc'))}</p>
                 <div class="online-join-row">
                   <input
                     id="online-room-code"
                     class="online-code-input"
                     type="text"
                     maxlength="8"
-                    placeholder="VD: TC7K2M"
+                    placeholder="${this.escapeHtml(t('online.joinPlaceholder'))}"
                   />
-                  <button id="btn-online-join" class="btn-gold online-join-btn">🔑 VÀO PHÒNG</button>
+                  <button id="btn-online-join" class="btn-gold online-join-btn">${this.escapeHtml(t('online.joinRoomBtn'))}</button>
                 </div>
               </div>
             </div>
 
             <div class="online-server-box">
-              <div class="online-server-label">🌐 ĐỊA CHỈ MÁY CHỦ ONLINE (DÙNG CHO APP APK / WI-FI LAN)</div>
+              <div class="online-server-label">${this.escapeHtml(t('online.serverBoxTitle'))}</div>
               <div class="online-join-row">
                 <input
                   id="online-server-url"
                   class="online-server-input"
                   type="text"
                   value="${this.escapeHtml(this.onlineClient.getConfiguredServerUrl())}"
-                  placeholder="${isNativeOfflineApp() ? 'VD: https://ten-server.run.app hoặc 192.168.1.5:5173' : 'Mặc định: tự động theo trang hiện tại (hoặc nhập URL khác)'}"
+                  placeholder="${this.escapeHtml(isNativeOfflineApp() ? t('online.serverPlaceholderNative') : t('online.serverPlaceholderWeb'))}"
                 />
-                <button id="btn-online-save-server" class="btn-bronze online-server-btn">🔌 KẾT NỐI</button>
+                <button id="btn-online-save-server" class="btn-bronze online-server-btn">${this.escapeHtml(t('online.connectBtn'))}</button>
               </div>
             </div>
           </div>
@@ -1525,10 +1875,14 @@ export class AppController {
       </div>
     `;
 
-    // Wire events
     this.stageFrame.querySelector('#btn-online-back-title')?.addEventListener('click', () => {
       this.audio.playSfx('ui_click');
       this.showTitleScreen();
+    });
+
+    this.stageFrame.querySelector('#btn-online-lang')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      toggleLang();
     });
 
     this.stageFrame.querySelector('#btn-online-reconnect')?.addEventListener('click', () => {
@@ -1548,7 +1902,7 @@ export class AppController {
         this.onlineClient.disconnect(false);
         await this.ensureOnlineConnected();
       } catch (err) {
-        this.onlineError = err instanceof Error ? err.message : 'Địa chỉ máy chủ không hợp lệ.';
+        this.onlineError = err instanceof Error ? err.message : t('online.errInvalidServer');
         this.renderOnlineErrorBanner();
       }
     };
@@ -1605,7 +1959,7 @@ export class AppController {
     const submitJoin = async () => {
       const code = (codeInput?.value || '').trim().toUpperCase();
       if (!code) {
-        this.onlineError = 'Vui lòng nhập mã phòng (VD: TC7K2M).';
+        this.onlineError = t('online.errEmptyCode');
         this.renderOnlineErrorBanner();
         return;
       }
@@ -1642,11 +1996,13 @@ export class AppController {
     }
 
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     this.currentScreen = 'ONLINE_ROOM';
     this.onlineMirror = null;
     this.onlineMathPrompt = null;
     this.onlineMatchWinner = null;
+    this.onlineMatchEndFighters = null;
     this.audio.setBgmDucked(false);
     this.audio.playBgm('menu');
 
@@ -1683,6 +2039,7 @@ export class AppController {
     p2Name: string;
   }): Promise<void> {
     this.stopBattleLoop();
+    this.stopTitleEffects();
     this.destroySelectScreen();
     this.currentScreen = 'ONLINE_BATTLE';
     this.battle = null;
@@ -1691,6 +2048,7 @@ export class AppController {
     this.onlineMathLocked = false;
     this.onlineMathSelectedKey = null;
     this.onlineMatchWinner = null;
+    this.onlineMatchEndFighters = null;
     this.renderedMathQuestionId = '';
     this.ghostHp = [1000, 1000];
     this.resetHpDeltaTrackers();
@@ -1717,9 +2075,13 @@ export class AppController {
     this.audio.playBgm(arenaCfg.bgmTrack);
     this.audio.playSfx('gong');
 
+    const lang = getLang();
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const roomCode = this.onlineRoom?.roomCode ?? '';
     const ping = this.formatPingBadgeText();
+    const p1CharName = getCharName(p1Cfg);
+    const p2CharName = getCharName(p2Cfg);
+    const youTag = ` ${t('select.youTag')}`;
     const orbSlots = (count: number) =>
       Array.from({ length: count }, (_, idx) => `<div class="round-orb" data-orb="${idx}"></div>`).join('');
 
@@ -1732,12 +2094,12 @@ export class AppController {
           <!-- P1 HUD -->
           <div class="hud-fighter p1">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${p1Cfg.name}" />
+              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${this.escapeHtml(p1CharName)}" />
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label">
-                  ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? ' (BẠN)' : ''} • ${p1Cfg.name}
+                <span class="hud-name-label" id="p1-hud-name">
+                  ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? this.escapeHtml(youTag) : ''} • ${this.escapeHtml(p1CharName)}
                 </span>
                 <div class="round-orbs" id="p1-orbs">${orbSlots(info.roundsToWin)}</div>
               </div>
@@ -1757,27 +2119,27 @@ export class AppController {
                   <div class="sp-tick" style="left:50%"></div>
                   <div class="sp-num" id="p1-sp-num">SP 0 / 100</div>
                 </div>
-                <div class="cd-pill ready" id="p1-cd-pill">TÍCH SP...</div>
+                <div class="cd-pill ready" id="p1-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
               </div>
             </div>
           </div>
 
           <!-- Center Round Timer -->
           <div class="hud-timer-box">
-            <div class="timer-round-label" id="hud-round-label">HIỆP 1</div>
+            <div class="timer-round-label" id="hud-round-label">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
             <div class="timer-digits" id="hud-timer-digits">75</div>
-            <div class="timer-status-tag" id="hud-timer-status">ONLINE PvP</div>
+            <div class="timer-status-tag" id="hud-timer-status">${this.escapeHtml(t('battle.statusOnline'))}</div>
           </div>
 
           <!-- P2 HUD -->
           <div class="hud-fighter p2">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${p2Cfg.name}" />
+              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${this.escapeHtml(p2CharName)}" />
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label">
-                  ${p2Cfg.name} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? ' (BẠN)' : ''}
+                <span class="hud-name-label" id="p2-hud-name">
+                  ${this.escapeHtml(p2CharName)} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? this.escapeHtml(youTag) : ''}
                 </span>
                 <div class="round-orbs" id="p2-orbs">${orbSlots(info.roundsToWin)}</div>
               </div>
@@ -1797,7 +2159,7 @@ export class AppController {
                   <div class="sp-tick" style="right:50%"></div>
                   <div class="sp-num" id="p2-sp-num">SP 0 / 100</div>
                 </div>
-                <div class="cd-pill ready" id="p2-cd-pill">TÍCH SP...</div>
+                <div class="cd-pill ready" id="p2-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
               </div>
             </div>
           </div>
@@ -1806,36 +2168,33 @@ export class AppController {
         <!-- Online Ping Pill & Utility Buttons -->
         <div class="hud-utils online-hud-utils">
           <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
-          ${roomCode ? `<div class="online-room-chip">PHÒNG ${roomCode}</div>` : ''}
-          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="Bật/Tắt Âm Thanh">${this.audio.muted ? '🔇' : '🔊'}</button>
-          <button id="btn-online-leave-battle" class="btn-bronze hud-util-btn" title="Rời Trận Online">🚪</button>
+          ${roomCode ? `<div class="online-room-chip" id="online-room-chip">${this.escapeHtml(t('online.roomChip', { code: roomCode }))}</div>` : ''}
+          <button id="btn-hud-lang" class="btn-bronze hud-util-btn" style="width:auto;padding:0 8px;font-size:11px" title="${this.escapeHtml(t('menu.langSwitchTitle'))}">${lang.toUpperCase()}</button>
+          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.muteTitle'))}">${this.audio.muted ? '🔇' : '🔊'}</button>
+          <button id="btn-online-leave-battle" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.leaveOnlineTitle'))}">🚪</button>
         </div>
 
         <!-- Punish Window, Non-Intrusive Opponent-Math Pill & Round Center Callout -->
-        <div id="punish-banner" class="punish-banner">⚡ CỬA SỔ PHẢN CÔNG • +20% SÁT THƯƠNG!</div>
+        <div id="punish-banner" class="punish-banner">${this.escapeHtml(t('battle.punishBanner'))}</div>
         <div id="opponent-math-pill" class="opponent-math-pill"></div>
-        <div id="round-banner" class="round-center-banner">HIỆP 1</div>
+        <div id="round-banner" class="round-center-banner">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
 
         <!-- CHEAT-PROOF ONLINE MATH OVERLAY (STRICTLY ONLY SHOWN FOR YOUR OWN TURN!) -->
-        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="Hộp Thoại Giải Toán Online PvP">
+        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="${this.escapeHtml(t('math.dialogAria'))}">
           <div class="math-header">
-            <div id="math-tier-badge" class="math-tier-badge">⚔ ${p1Cfg.name} đang thực hiện đòn đánh</div>
-            <button id="btn-math-cancel" class="btn-math-cancel">✕ BỎ QUA ĐÒN (ESC)</button>
+            <div id="math-tier-badge" class="math-tier-badge"></div>
+            <button id="btn-math-cancel" class="btn-math-cancel">${this.escapeHtml(t('math.cancelBtn'))}</button>
           </div>
-          <div id="math-action-sub" class="math-action-sub">
-            Đúng → Triển khai ngay • Sai → Hụt đòn, choáng 0.6s &amp; mở Phản Công
-          </div>
+          <div id="math-action-sub" class="math-action-sub"></div>
           <div class="math-timer-track">
             <div id="math-timer-fill" class="math-timer-fill"></div>
-            <div class="math-crit-marker" title="Ngưỡng Chí Mạng Nhanh (>50% thời gian, có bù trễ RTT/2)"></div>
+            <div class="math-crit-marker" title="${this.escapeHtml(t('math.critMarkerTitle'))}"></div>
           </div>
           <div class="math-timer-labels">
             <span id="math-time-left">6.0s</span>
-            <span id="math-crit-hint">⚡ &gt;50% THỜI GIAN: CHÍ MẠNG 1.25×</span>
+            <span id="math-crit-hint"></span>
           </div>
-          <div id="math-anti-guess" class="math-anti-guess-bar">
-            🔒 CHỐNG BẤM BỪA: Đang khóa 1.5s • Tắt Chí Mạng đến khi trả lời đúng!
-          </div>
+          <div id="math-anti-guess" class="math-anti-guess-bar"></div>
           <div id="math-equation" class="math-equation-box">...</div>
           <div id="math-choices" class="math-choices-grid"></div>
           <div id="math-ai-notice" class="math-ai-notice" style="display:none"></div>
@@ -1844,20 +2203,20 @@ export class AppController {
         <!-- Bottom Online Tactical Telemetry Bar -->
         <div class="ai-telemetry-bar" id="ai-telemetry-bar">
           <div class="ai-telemetry-side p1">
-            <div class="ai-tag">⚔ ${p1Cfg.name.toUpperCase()} • ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? ' (BẠN)' : ''}</div>
-            <div class="ai-intent-text" id="p1-ai-intent">Đang áp sát mục tiêu</div>
-            <div class="ai-plan-pill" id="p1-ai-plan">Dự kiến: ⚔ Đánh Thường</div>
+            <div class="ai-tag" id="p1-ai-tag">⚔ ${this.escapeHtml(p1CharName.toUpperCase())} • ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? this.escapeHtml(youTag) : ''}</div>
+            <div class="ai-intent-text" id="p1-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang áp sát mục tiêu'))}</div>
+            <div class="ai-plan-pill" id="p1-ai-plan"></div>
           </div>
 
           <div class="ai-telemetry-center">
-            <div class="ai-mode-badge">🌐 ĐẤU TRÍ ONLINE PvP • SERVER 60Hz</div>
-            <div class="ai-mode-hint">Chỉ hiện bảng giải toán lượt của bạn — Chạm A–D (hoặc phím 1–4) thật nhanh để kích hoạt đòn!</div>
+            <div class="ai-mode-badge" id="ai-mode-badge">${this.escapeHtml(t('battle.telemetryModeOnline'))}</div>
+            <div class="ai-mode-hint" id="ai-mode-hint">${this.escapeHtml(t('battle.telemetryHintOnline'))}</div>
           </div>
 
           <div class="ai-telemetry-side p2">
-            <div class="ai-tag p2-tag">⚔ ${p2Cfg.name.toUpperCase()} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? ' (BẠN)' : ''}</div>
-            <div class="ai-intent-text" id="p2-ai-intent">Đang quan sát</div>
-            <div class="ai-plan-pill" id="p2-ai-plan">Dự kiến: ⚔ Đánh Thường</div>
+            <div class="ai-tag p2-tag" id="p2-ai-tag">⚔ ${this.escapeHtml(p2CharName.toUpperCase())} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? this.escapeHtml(youTag) : ''}</div>
+            <div class="ai-intent-text" id="p2-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang quan sát'))}</div>
+            <div class="ai-plan-pill" id="p2-ai-plan"></div>
           </div>
         </div>
 
@@ -1876,6 +2235,10 @@ export class AppController {
     this.canvas = this.stageFrame.querySelector('#battle-canvas') as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d')!;
 
+    this.stageFrame.querySelector('#btn-hud-lang')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      toggleLang();
+    });
     this.stageFrame.querySelector('#btn-hud-mute')?.addEventListener('click', (e) => {
       const m = this.audio.toggleMute();
       (e.currentTarget as HTMLElement).textContent = m ? '🔇' : '🔊';
@@ -1892,6 +2255,41 @@ export class AppController {
 
     this.lastFrameTs = performance.now();
     this.rafId = requestAnimationFrame((ts) => this.onlineLoop(ts));
+  }
+
+  private refreshOnlineBattleLocale(): void {
+    if (!this.onlineMirror || !this.onlineMatchInfo) return;
+    const info = this.onlineMatchInfo;
+    const yourSlot = this.onlineRoom?.yourSlot ?? 0;
+    const roomCode = this.onlineRoom?.roomCode ?? '';
+    const p1CharName = getCharName(this.onlineMirror.fighters[0].config);
+    const p2CharName = getCharName(this.onlineMirror.fighters[1].config);
+    const youTag = ` ${t('select.youTag')}`;
+
+    const setText = (sel: string, text: string) => {
+      const el = this.stageFrame.querySelector(sel);
+      if (el) el.textContent = text;
+    };
+
+    setText('#p1-hud-name', `${info.p1Name}${yourSlot === 0 ? youTag : ''} • ${p1CharName}`);
+    setText('#p2-hud-name', `${p2CharName} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`);
+    if (roomCode) setText('#online-room-chip', t('online.roomChip', { code: roomCode }));
+    setText('#btn-hud-lang', getLang().toUpperCase());
+    setText('#punish-banner', t('battle.punishBanner'));
+    setText('#btn-math-cancel', t('math.cancelBtn'));
+    setText('#p1-ai-tag', `⚔ ${p1CharName.toUpperCase()} • ${info.p1Name}${yourSlot === 0 ? youTag : ''}`);
+    setText('#p2-ai-tag', `⚔ ${p2CharName.toUpperCase()} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`);
+    setText('#ai-mode-badge', t('battle.telemetryModeOnline'));
+    setText('#ai-mode-hint', t('battle.telemetryHintOnline'));
+
+    this.updateOnlineConnectionBadges();
+    if (this.onlineMathPrompt) {
+      this.syncOnlineMathOverlay(this.onlineMathPrompt);
+    }
+    if (this.onlineMatchWinner !== null && this.onlineMatchEndFighters) {
+      this.showOnlineMatchSummaryModal(this.onlineMatchWinner, this.onlineMatchEndFighters);
+    }
+    this.syncOnlineBattleHud();
   }
 
   private handleOnlineSnapshot(snap: StateSnapshotPayload): void {
@@ -1927,7 +2325,6 @@ export class AppController {
     });
 
     if (this.onlineMathPrompt && snap.mathElapsedSec !== null && !this.onlineMathLocked) {
-      // Gently lock client countdown bar to server authoritative elapsed time
       this.onlineMathPrompt.elapsedSec = snap.mathElapsedSec;
     }
   }
@@ -1939,7 +2336,6 @@ export class AppController {
     this.onlineMathSelectedKey = null;
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const isYourTurn = prompt !== null && prompt.responderIndex === yourSlot;
-    // Duck BGM only when YOU are solving your own math prompt
     this.audio.setBgmDucked(isYourTurn);
     this.syncOnlineMathOverlay(this.onlineMathPrompt);
   }
@@ -1979,17 +2375,22 @@ export class AppController {
       prompt.responderIndex === 0
         ? this.onlineMatchInfo?.p1Name || 'P1'
         : this.onlineMatchInfo?.p2Name || 'P2';
-    const responderHeroName =
-      this.onlineMirror?.fighters[prompt.responderIndex].config.name || responderPlayerName;
+    const fighterCfg = this.onlineMirror?.fighters[prompt.responderIndex].config;
+    const responderHeroName = fighterCfg ? getCharName(fighterCfg) : responderPlayerName;
     const remaining = Math.max(0, prompt.timeLimitSec - prompt.elapsedSec).toFixed(1);
     const kindTag = prompt.isCounterMath
-      ? 'phá chiêu'
+      ? t('math.oppKindCounter')
       : prompt.actionKind === 'tier2'
-      ? 'tụ Tuyệt Chiêu'
+      ? t('math.oppKindTier2')
       : prompt.actionKind === 'tier1'
-      ? 'tụ Chiêu 1'
-      : 'đánh thường';
-    return `⏳ ${responderHeroName} (${responderPlayerName}) đang giải toán ${kindTag} • ${remaining}s`;
+      ? t('math.oppKindTier1')
+      : t('math.oppKindLight');
+    return t('math.oppPill', {
+      hero: responderHeroName,
+      player: responderPlayerName,
+      kind: kindTag,
+      sec: remaining,
+    });
   }
 
   private syncOnlineMathOverlay(prompt: NetMathPromptPayload | null): void {
@@ -2007,7 +2408,6 @@ export class AppController {
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const isYourTurn = prompt.responderIndex === yourSlot;
 
-    // ONLINE RULE: NEVER open or display the opponent's math dialog on your screen!
     if (!isYourTurn) {
       overlay.classList.remove('visible', 'tier2', 'action-light', 'action-tier1');
       this.renderedMathQuestionId = '';
@@ -2018,7 +2418,6 @@ export class AppController {
       return;
     }
 
-    // YOUR TURN: hide opponent pill and display your math execution dialog cleanly
     oppPill?.classList.remove('visible');
     overlay.classList.add('visible');
     overlay.classList.toggle('action-light', prompt.actionKind === 'light' && !prompt.isCounterMath);
@@ -2037,37 +2436,51 @@ export class AppController {
       prompt.responderIndex === 0
         ? this.onlineMatchInfo?.p1Name || 'P1'
         : this.onlineMatchInfo?.p2Name || 'P2';
-    const responderHeroName =
-      this.onlineMirror?.fighters[prompt.responderIndex].config.name || responderPlayerName;
+    const responderCfg = this.onlineMirror?.fighters[prompt.responderIndex].config;
+    const responderHeroName = responderCfg ? getCharName(responderCfg) : responderPlayerName;
     const comboMatch = prompt.actionLabel.match(/Combo \d+\/\d+/);
     const lightComboSuffix = comboMatch ? ` (${comboMatch[0]})` : '';
+    const locT1 = responderCfg ? getCharSkillName(responderCfg, 't1') : prompt.actionLabel;
+    const locT2 = responderCfg ? getCharSkillName(responderCfg, 't2') : prompt.actionLabel;
 
     if (prompt.isCounterMath) {
-      badge.textContent = `⚡ ${responderHeroName} đang thực hiện phá chiêu • ${prompt.timeLimitSec}s`;
+      badge.textContent = t('math.badgeCounter', { name: responderHeroName, sec: prompt.timeLimitSec });
       badge.className = 'math-tier-badge counter';
-      subEl.textContent = `Lượt bạn: Trả lời đúng để ${responderHeroName} PHÁ TAN tuyệt chiêu đối thủ & gây choáng!`;
+      subEl.textContent = t('math.subCounterOnline', { name: responderHeroName });
     } else if (prompt.actionKind === 'light') {
-      badge.textContent = `⚔ ${responderHeroName} đang thực hiện đánh thường${lightComboSuffix} • ${prompt.timeLimitSec}s`;
+      badge.textContent = t('math.badgeLight', {
+        name: responderHeroName,
+        combo: lightComboSuffix,
+        sec: prompt.timeLimitSec,
+      });
       badge.className = 'math-tier-badge light';
-      subEl.textContent = `Lượt bạn: Chọn đúng để ${responderHeroName} đánh ngay • Sai → Hụt đòn & chuyển chiêu`;
+      subEl.textContent = t('math.subLightOnline', { name: responderHeroName });
     } else if (prompt.actionKind === 'tier2') {
-      badge.textContent = `👑 ${responderHeroName} đang thực hiện tuyệt chiêu: ${prompt.actionLabel} • ${prompt.timeLimitSec}s`;
+      badge.textContent = t('math.badgeTier2', {
+        name: responderHeroName,
+        skill: locT2,
+        sec: prompt.timeLimitSec,
+      });
       badge.className = 'math-tier-badge';
-      subEl.textContent = `Lượt bạn: ${responderHeroName} tụ Tuyệt Chiêu (50 SP) — Đúng → Bùng nổ Cut-In • Sai → Phản Công`;
+      subEl.textContent = t('math.subTier2Online', { name: responderHeroName });
     } else {
-      badge.textContent = `🔥 ${responderHeroName} đang thực hiện chiêu 1: ${prompt.actionLabel} • ${prompt.timeLimitSec}s`;
+      badge.textContent = t('math.badgeTier1', {
+        name: responderHeroName,
+        skill: locT1,
+        sec: prompt.timeLimitSec,
+      });
       badge.className = 'math-tier-badge tier1';
-      subEl.textContent = `Lượt bạn: ${responderHeroName} tụ Kỹ Năng (25 SP) — Đúng → Tung chiêu • Sai → Choáng 0.6s`;
+      subEl.textContent = t('math.subTier1Online', { name: responderHeroName });
     }
 
     cancelBtn.style.display = !this.onlineMathLocked ? 'inline-block' : 'none';
     eqBox.textContent = prompt.prompt_text;
 
     const fastBonusText =
-      prompt.actionKind === 'light' ? 'CHÍ MẠNG 1.25× (+4 SP)' : 'CHÍ MẠNG 1.25× (+25 SP)';
+      prompt.actionKind === 'light' ? t('math.critLightBonus') : t('math.critSkillBonus');
     critHint.textContent = prompt.critDisabled
-      ? '⚠ TẮT CHÍ MẠNG (Do sai ≥ 2 câu liên tiếp)'
-      : `⚡ ≤ ${prompt.fastThresholdSec.toFixed(1)}s: ${fastBonusText}`;
+      ? t('math.critDisabled')
+      : t('math.critHint', { sec: prompt.fastThresholdSec.toFixed(1), bonus: fastBonusText });
 
     if (this.renderedMathQuestionId !== prompt.question_id) {
       this.renderedMathQuestionId = prompt.question_id;
@@ -2103,7 +2516,6 @@ export class AppController {
 
     this.onlineMathLocked = true;
 
-    // Never flash or open the math modal for the opponent's resolved question!
     if (res.responderIndex !== yourSlot) {
       oppPill?.classList.remove('visible');
       overlay?.classList.remove('visible');
@@ -2170,9 +2582,9 @@ export class AppController {
       antiBar.classList.toggle('visible', prompt.critDisabled);
       if (inLockWait) {
         const waitLeft = (prompt.lockDelaySec - prompt.elapsedSec).toFixed(1);
-        antiBar.textContent = `🔒 KHÓA CHỐNG BẤM BỪA: Chờ ${waitLeft}s để chọn • Tắt Chí Mạng!`;
+        antiBar.textContent = t('math.antiGuessLock', { sec: waitLeft });
       } else if (prompt.critDisabled) {
-        antiBar.textContent = '⚠ PHẠT CHỐNG BẤM BỪA: Tắt thưởng Chí Mạng 1.25× cho đến khi trả lời đúng!';
+        antiBar.textContent = t('math.antiGuessNoCrit');
       }
     }
 
@@ -2247,16 +2659,28 @@ export class AppController {
 
     const screenFloating = mirror.floatingTexts.map((ft) => ({
       ...ft,
+      text: localizeRuntimeText(ft.text),
+      subtext: ft.subtext ? localizeRuntimeText(ft.subtext) : undefined,
       x: this.worldToScreenX(ft.x),
       y: groundY - ft.y,
     }));
+
+    const localizedCutIn = mirror.cutIn
+      ? {
+          ...mirror.cutIn,
+          skillName: getCharSkillName(
+            mirror.cutIn.character,
+            mirror.cutIn.tier === 'tier2' ? 't2' : 't1'
+          ),
+        }
+      : null;
 
     this.arenaRenderer.renderForegroundVFX(
       ctx,
       mirror.arena,
       mirror.projectiles,
       screenFloating,
-      mirror.cutIn,
+      localizedCutIn,
       (cid) => this.skeletalRenderer.getPortrait(cid),
       CANVAS_W,
       CANVAS_H,
@@ -2305,16 +2729,16 @@ export class AppController {
       const cdPill = this.stageFrame.querySelector(`#${prefix}-cd-pill`) as HTMLElement | null;
       if (cdPill) {
         if (f.mathBreakCooldown > 0.05) {
-          cdPill.textContent = `CD CHIÊU ${f.mathBreakCooldown.toFixed(1)}s`;
+          cdPill.textContent = t('battle.cdSkill', { sec: f.mathBreakCooldown.toFixed(1) });
           cdPill.className = 'cd-pill cooling';
         } else if (f.sp >= TIER2_SP_COST) {
-          cdPill.textContent = 'ULTI SẴN SÀNG';
+          cdPill.textContent = t('battle.ultiReady');
           cdPill.className = 'cd-pill ready';
         } else if (f.sp >= TIER1_SP_COST) {
-          cdPill.textContent = 'CHIÊU 1 SẴN SÀNG';
+          cdPill.textContent = t('battle.skill1Ready');
           cdPill.className = 'cd-pill ready';
         } else {
-          cdPill.textContent = 'TÍCH SP...';
+          cdPill.textContent = t('battle.chargeSp');
           cdPill.className = 'cd-pill';
         }
       }
@@ -2324,8 +2748,8 @@ export class AppController {
 
       const intentEl = this.stageFrame.querySelector(`#${prefix}-ai-intent`);
       const planEl = this.stageFrame.querySelector(`#${prefix}-ai-plan`);
-      if (intentEl) intentEl.textContent = f.aiIntentLabel;
-      if (planEl) planEl.textContent = `Dự kiến: ${f.aiNextPlanLabel}`;
+      if (intentEl) intentEl.textContent = localizeRuntimeText(f.aiIntentLabel);
+      if (planEl) planEl.textContent = t('battle.planPrefix', { plan: localizeRuntimeText(f.aiNextPlanLabel) });
     }
 
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
@@ -2340,23 +2764,23 @@ export class AppController {
     const tDigits = this.stageFrame.querySelector('#hud-timer-digits');
     const tStatus = this.stageFrame.querySelector('#hud-timer-status');
     const isPausedClock = mirror.combatState === 'MATH_BREAK' || mirror.combatState === 'RESOLVE';
-    if (rLabel) rLabel.textContent = `HIỆP ${mirror.roundNumber}`;
+    if (rLabel) rLabel.textContent = t('battle.round', { n: mirror.roundNumber });
     if (tDigits) {
       tDigits.textContent = String(Math.ceil(mirror.roundTimerSec));
       tDigits.classList.toggle('paused', isPausedClock);
     }
     if (tStatus) {
       tStatus.textContent = oppReconnecting
-        ? 'ĐỐI THỦ ĐANG NỐI LẠI...'
+        ? t('battle.statusOppReconnecting')
         : isOppMath
-        ? 'ĐỐI THỦ GIẢI TOÁN'
+        ? t('battle.statusOppMath')
         : mirror.combatState === 'MATH_BREAK'
-        ? 'TẠM DỪNG • QUYẾT ĐÒN'
+        ? t('battle.statusMathBreak')
         : mirror.combatState === 'PUNISH_WINDOW'
-        ? 'PHẢN CÔNG +20%'
+        ? t('battle.statusPunish')
         : mirror.combatState === 'RESOLVE'
-        ? 'TRIỂN KHAI ĐÒN'
-        : 'ONLINE PvP';
+        ? t('battle.statusResolve')
+        : t('battle.statusOnline');
       tStatus.classList.toggle('paused', isPausedClock || oppReconnecting);
     }
 
@@ -2365,7 +2789,7 @@ export class AppController {
 
     const rBanner = this.stageFrame.querySelector('#round-banner');
     if (rBanner) {
-      rBanner.textContent = mirror.roundBannerText;
+      rBanner.textContent = localizeRuntimeText(mirror.roundBannerText);
       rBanner.classList.toggle('visible', Boolean(mirror.roundBannerText));
     }
   }
@@ -2386,6 +2810,10 @@ export class AppController {
     const winnerCfg = winnerIdx === 0 ? p1Cfg : p2Cfg;
     const winnerPlayerName = winnerIdx === 0 ? info.p1Name : info.p2Name;
     const youWon = winnerIdx === yourSlot;
+    const p1CharName = getCharName(p1Cfg);
+    const p2CharName = getCharName(p2Cfg);
+    const winnerCharName = getCharName(winnerCfg);
+    const arenaName = getArenaName(ARENA_MAP[info.arenaId]);
 
     const acc = (f: NetFighterState) => {
       const total = f.correctMathCount + f.wrongMathCount;
@@ -2394,36 +2822,36 @@ export class AppController {
 
     body.innerHTML = `
       <div class="summary-header">
-        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winnerCfg)}" alt="${winnerCfg.name}" />
+        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winnerCfg)}" alt="${this.escapeHtml(winnerCharName)}" />
         <div class="summary-title-col">
-          <div class="summary-kicker">${youWon ? '🏆 BẠN ĐÃ CHIẾN THẮNG ONLINE!' : '⚔ KẾT THÚC TRẬN ĐẤU ONLINE'}</div>
-          <h2 class="summary-title">${this.escapeHtml(winnerPlayerName)} • ${winnerCfg.name}</h2>
-          <div class="summary-score">TỈ SỐ HIỆP: ${p1.roundsWon} — ${p2.roundsWon} • Sân: ${ARENA_MAP[info.arenaId].name}</div>
+          <div class="summary-kicker">${this.escapeHtml(youWon ? t('summary.victoryOnline') : t('summary.defeatOnline'))}</div>
+          <h2 class="summary-title">${this.escapeHtml(winnerPlayerName)} • ${this.escapeHtml(winnerCharName)}</h2>
+          <div class="summary-score">${this.escapeHtml(t('summary.scoreLine', { p1: p1.roundsWon, p2: p2.roundsWon, arena: arenaName }))}</div>
         </div>
       </div>
 
       <div class="summary-stats-grid">
         <div class="summary-player-box">
-          <h3>P1 • ${this.escapeHtml(info.p1Name)} (${p1Cfg.name})</h3>
-          <div class="summary-stat-line"><span>Tổng sát thương:</span><strong>${p1.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>Giải toán đúng:</span><strong>${p1.correctMathCount} câu (${acc(p1)})</strong></div>
-          <div class="summary-stat-line"><span>Chí Mạng Nhanh (1.25×):</span><strong>${p1.fastCritCount} lần</strong></div>
-          <div class="summary-stat-line"><span>Trả lời sai / Hết giờ:</span><strong>${p1.wrongMathCount} lần</strong></div>
+          <h3>P1 • ${this.escapeHtml(info.p1Name)} (${this.escapeHtml(p1CharName)})</h3>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p1.totalDamageDealt}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p1.correctMathCount, acc: acc(p1) }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.fastCritCount }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.wrongMathCount }))}</strong></div>
         </div>
 
         <div class="summary-player-box">
-          <h3>P2 • ${this.escapeHtml(info.p2Name)} (${p2Cfg.name})</h3>
-          <div class="summary-stat-line"><span>Tổng sát thương:</span><strong>${p2.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>Giải toán đúng:</span><strong>${p2.correctMathCount} câu (${acc(p2)})</strong></div>
-          <div class="summary-stat-line"><span>Chí Mạng Nhanh (1.25×):</span><strong>${p2.fastCritCount} lần</strong></div>
-          <div class="summary-stat-line"><span>Trả lời sai / Hết giờ:</span><strong>${p2.wrongMathCount} lần</strong></div>
+          <h3>P2 • ${this.escapeHtml(info.p2Name)} (${this.escapeHtml(p2CharName)})</h3>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p2.totalDamageDealt}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p2.correctMathCount, acc: acc(p2) }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.fastCritCount }))}</strong></div>
+          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.wrongMathCount }))}</strong></div>
         </div>
       </div>
 
       <div class="summary-actions">
-        <button id="btn-online-rematch" class="btn-gold">⚔ TÁI ĐẤU ONLINE (0/2)</button>
-        <button id="btn-online-back-room" class="btn-bronze">◀ VỀ PHÒNG CHỜ</button>
-        <button id="btn-online-leave" class="btn-bronze">🏠 RỜI PHÒNG</button>
+        <button id="btn-online-rematch" class="btn-gold">${this.escapeHtml(t('summary.rematchOnline', { count: 0 }))}</button>
+        <button id="btn-online-back-room" class="btn-bronze">${this.escapeHtml(t('summary.backToRoom'))}</button>
+        <button id="btn-online-leave" class="btn-bronze">${this.escapeHtml(t('summary.leaveRoom'))}</button>
       </div>
     `;
 
@@ -2453,8 +2881,8 @@ export class AppController {
     const count = (votes[0] ? 1 : 0) + (votes[1] ? 1 : 0);
     const myVote = votes[this.onlineRoom.yourSlot];
     btn.textContent = myVote
-      ? `⏳ CHỜ ĐỐI THỦ TÁI ĐẤU (${count}/2)`
-      : `⚔ TÁI ĐẤU ONLINE (${count}/2)`;
+      ? t('summary.waitingRematchOnline', { count })
+      : t('summary.rematchOnline', { count });
     btn.disabled = myVote;
   }
 
@@ -2464,12 +2892,12 @@ export class AppController {
     if (!modal || !body) return;
 
     body.innerHTML = `
-      <div class="summary-kicker" style="margin-bottom:6px">MẤT KẾT NỐI ĐỐI THỦ</div>
-      <h2 class="summary-title" style="font-size:28px;margin-bottom:10px">ĐỐI THỦ ĐÃ RỜI TRẬN</h2>
-      <p style="color:var(--ivory-muted);font-size:14px;margin:0 0 22px">${this.escapeHtml(message)}</p>
+      <div class="summary-kicker" style="margin-bottom:6px">${this.escapeHtml(t('disconnect.kicker'))}</div>
+      <h2 class="summary-title" style="font-size:28px;margin-bottom:10px">${this.escapeHtml(t('disconnect.title'))}</h2>
+      <p style="color:var(--ivory-muted);font-size:14px;margin:0 0 22px">${this.escapeHtml(localizeRuntimeText(message))}</p>
       <div class="summary-actions">
-        <button id="btn-dc-room" class="btn-gold">◀ VỀ PHÒNG CHỜ</button>
-        <button id="btn-dc-hub" class="btn-bronze">🏠 VỀ SẢNH ONLINE</button>
+        <button id="btn-dc-room" class="btn-gold">${this.escapeHtml(t('disconnect.backToRoom'))}</button>
+        <button id="btn-dc-hub" class="btn-bronze">${this.escapeHtml(t('disconnect.backToHub'))}</button>
       </div>
     `;
 

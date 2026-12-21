@@ -433,6 +433,10 @@ export class AudioEngine {
     const now = ctx.currentTime;
 
     switch (name) {
+      case 'ui_hover': {
+        this.tone(ctx, dest, 'sine', 620, 760, 0.032, 0.06, now);
+        break;
+      }
       case 'ui_click': {
         this.tone(ctx, dest, 'triangle', 740, 980, 0.06, 0.18, now);
         break;

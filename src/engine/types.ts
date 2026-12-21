@@ -229,7 +229,7 @@ export interface ArenaConfig {
     | 'mekong_mangrove';
 }
 
-export type GameMode = 'VS_AI' | 'VS_P2' | 'TRAINING';
+export type GameMode = 'VS_AI' | 'ONLINE_PVP';
 export type Difficulty = 'EASY' | 'NORMAL' | 'HARD';
 
 export interface FighterInput {

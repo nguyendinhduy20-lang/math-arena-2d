@@ -100,14 +100,32 @@ def main():
         aid = a_path.stem
         arenas[aid] = encode_webp_data_url(a_path, max_h=800, quality=86)
 
+    ui_assets: dict[str, str] = {}
+    ui_menu_dir = PUBLIC_ASSETS / "ui" / "main_menu"
+    if ui_menu_dir.exists():
+        ui_specs = [
+            ("bg_clash_16x9.png", "bg_clash_16x9", 800, 86),
+            ("logo_dau_truong_toan_chien_2d.png", "logo_dau_truong_toan_chien_2d", 420, 92),
+            ("btn_mode_red.png", "btn_mode_red", 280, 92),
+            ("btn_mode_blue.png", "btn_mode_blue", 280, 92),
+            ("btn_mode_silver.png", "btn_mode_silver", 280, 92),
+            ("btn_util_audio.png", "btn_util_audio", 140, 92),
+            ("btn_util_fullscreen.png", "btn_util_fullscreen", 140, 92),
+        ]
+        for fname, key, max_h, qual in ui_specs:
+            p = ui_menu_dir / fname
+            if p.exists():
+                ui_assets[key] = encode_webp_data_url(p, max_h=max_h, quality=qual)
+
     print("[BUNDLED] Generating size-capped asset chunks:")
     p_mods = write_chunks("portraits", "PORTRAITS", portraits)
     s_mods = write_chunks("sprites", "SPRITES", sprites)
     w_mods = write_chunks("weapons", "WEAPONS", weapons)
     a_mods = write_chunks("arenas", "ARENAS", arenas)
+    u_mods = write_chunks("ui", "UI_PACK", ui_assets)
 
     imports: list[str] = []
-    for mod_name, export_name in p_mods + s_mods + w_mods + a_mods:
+    for mod_name, export_name in p_mods + s_mods + w_mods + a_mods + u_mods:
         imports.append(f"import {{ {export_name} }} from './assets/{mod_name}';")
 
     def spread_expr(mods: list[tuple[str, str]]) -> str:
@@ -122,12 +140,14 @@ def main():
         + f"export const SPRITE_ASSETS: Record<string, string> = {{ {spread_expr(s_mods)} }};\n"
         + f"export const WEAPON_ASSETS: Record<string, string> = {{ {spread_expr(w_mods)} }};\n"
         + f"export const ARENA_ASSETS: Record<string, string> = {{ {spread_expr(a_mods)} }};\n"
+        + f"export const UI_ASSETS: Record<string, string> = {{ {spread_expr(u_mods)} }};\n"
     )
     OUT_TS.write_text(content, encoding="utf-8")
 
     print(
         f"[BUNDLED] Done: portraits={len(portraits)}, sprites={len(sprites)}, "
-        f"weapons={len(weapons)}, arenas={len(arenas)} -> {len(p_mods)+len(s_mods)+len(w_mods)+len(a_mods)} chunk modules"
+        f"weapons={len(weapons)}, arenas={len(arenas)}, ui={len(ui_assets)} "
+        f"-> {len(p_mods)+len(s_mods)+len(w_mods)+len(a_mods)+len(u_mods)} chunk modules"
     )
 
 
