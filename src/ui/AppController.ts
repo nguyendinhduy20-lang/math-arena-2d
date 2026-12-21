@@ -1,11 +1,10 @@
-import { ARENAS, ARENA_MAP } from '../data/arenas';
+import { ARENA_MAP } from '../data/arenas';
 import {
   getCharacterPortraitUrl,
   getCharacterSpriteUrl,
   getWeaponSpriteUrl,
   ROSTER,
   ROSTER_MAP,
-  UNIVERSE_LABELS,
 } from '../data/roster';
 import { AIController } from '../engine/AIController';
 import { ArenaRenderer } from '../engine/ArenaRenderer';
@@ -31,6 +30,7 @@ import type {
   RoomStatePayload,
   StateSnapshotPayload,
 } from '../net/protocol';
+import { CharacterSelectScreen } from './CharacterSelectScreen';
 import { TouchControls } from './TouchControls';
 
 type ScreenName =
@@ -53,6 +53,7 @@ export class AppController {
   private skeletalRenderer = new SkeletalRenderer();
   private arenaRenderer = new ArenaRenderer();
   private controls: TouchControls;
+  private selectScreen: CharacterSelectScreen | null = null;
 
   // Selections
   private currentScreen: ScreenName = 'TITLE';
@@ -62,8 +63,6 @@ export class AppController {
   private p1CharId = 'OP_ZORO';
   private p2CharId = 'TQ_LUBO';
   private selectedArenaId: ArenaId = 'three_kingdoms_courtyard';
-  private activeSlotPicker: 0 | 1 = 0;
-  private universeFilter = 'ALL';
 
   // Live Offline Battle Runtime (BOTH fighters piloted autonomously by Combat AI!)
   private battle: BattleStateMachine | null = null;
@@ -103,7 +102,6 @@ export class AppController {
   private onlineMathPrompt: NetMathPromptPayload | null = null;
   private onlineMathLocked = false;
   private onlineMathSelectedKey: ChoiceKey | null = null;
-  private onlineRoomFilter = 'ALL';
   private onlineMatchWinner: 0 | 1 | null = null;
   private fillScreenMode = false;
 
@@ -176,7 +174,7 @@ export class AppController {
           this.showOnlineDisconnectModal(message);
         } else if (this.currentScreen === 'ONLINE_ROOM') {
           this.onlineError = message;
-          this.showOnlineRoom();
+          this.renderOnlineErrorBanner();
         }
       },
       onError: (message) => {
@@ -313,8 +311,16 @@ export class AppController {
     }
   }
 
+  private destroySelectScreen(): void {
+    if (this.selectScreen) {
+      this.selectScreen.destroy();
+      this.selectScreen = null;
+    }
+  }
+
   public destroy(): void {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     this.onlineClient.disconnect(false);
     this.controls.destroy();
   }
@@ -324,6 +330,7 @@ export class AppController {
   // ===========================================================================
   public showTitleScreen(): void {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     if (this.onlineRoom) {
       this.onlineClient.leaveRoom();
       this.onlineRoom = null;
@@ -421,241 +428,48 @@ export class AppController {
   }
 
   // ===========================================================================
-  // SCREEN 2: ROSTER & ARENA SELECT
+  // SCREEN 2: TEKKEN 8 AAA CHARACTER & STAGE SELECT (OFFLINE)
   // ===========================================================================
   public showSelectScreen(): void {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     this.currentScreen = 'SELECT';
     this.audio.setBgmDucked(false);
     this.audio.playBgm('menu');
 
-    const p1 = ROSTER_MAP[this.p1CharId];
-    const p2 = ROSTER_MAP[this.p2CharId];
-
-    const filteredRoster = ROSTER.filter((c) => {
-      if (this.universeFilter === 'ALL') return true;
-      if (this.universeFilter === 'CORE') return c.isCoreRoster;
-      return c.universe === this.universeFilter;
-    });
-
-    const renderPreview = (char: typeof p1, slot: 0 | 1) => {
-      const atkPct = Math.round(((char.stats.damageMult - 0.85) / 0.35) * 100);
-      const reachPct = Math.round(((char.stats.reach - 90) / 72) * 100);
-      const spdPct = Math.round(((char.stats.speed - 300) / 130) * 100);
-      const picking = this.activeSlotPicker === slot ? 'picking' : '';
-      const weaponIcons = char.anchors
-        .filter((a) => a.spritePath)
-        .map(
-          (a) =>
-            `<img class="preview-weapon-thumb" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${a.weaponName}" title="${a.weaponName}" />`
-        )
-        .join('');
-      return `
-        <div class="bronze-panel fighter-preview-card ${picking}" data-select-slot="${slot}">
-          <div class="preview-slot-badge">
-            <span class="${slot === 0 ? 'slot-p1' : 'slot-p2'}">${slot === 0 ? 'NGƯỜI CHƠI 1 (P1)' : this.selectedMode === 'VS_AI' ? 'ĐỐI THỦ AI (P2)' : 'NGƯỜI CHƠI 2 (P2)'}</span>
-            <span>${char.folder} • ${char.anchorCount} Anchor${char.anchorCount === 1 ? '' : 's'}</span>
-          </div>
-          <div class="preview-sprite-box ${slot === 1 ? 'flip' : ''}">
-            <img class="preview-char-img" src="${getCharacterSpriteUrl(char)}" alt="${char.name}" />
-            ${weaponIcons ? `<div class="preview-weapons-dock">${weaponIcons}</div>` : ''}
-          </div>
-          <div class="preview-char-name">${char.name}</div>
-          <div class="preview-char-title">${char.title}</div>
-          <div class="preview-weapon">⚔ ${char.weaponDescription}</div>
-          <div class="stat-bars">
-            <div class="stat-row"><span>Sát thương</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, atkPct))}%"></div></div><strong>${Math.round(char.stats.damageMult * 100)}</strong></div>
-            <div class="stat-row"><span>Tầm đánh</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, reachPct))}%"></div></div><strong>${char.stats.reach}</strong></div>
-            <div class="stat-row"><span>Tốc độ</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, spdPct))}%"></div></div><strong>${Math.round(char.stats.speed / 4)}</strong></div>
-          </div>
-          <div class="preview-skills">
-            <div><b>Chiêu 1 (25 SP):</b> ${char.skills.t1Name}</div>
-            <div><b>Ulti (50 SP):</b> ${char.skills.t2Name}</div>
-          </div>
-        </div>
-      `;
-    };
-
-    const filterKeys = ['ALL', 'CORE', 'ONE_PIECE', 'NARUTO', 'THREE_KINGDOMS', 'BONUS'];
-
-    this.stageFrame.innerHTML = `
-      <div class="select-screen">
-        <div class="bronze-panel select-header">
-          <button id="btn-back-title" class="btn-bronze">◀ TRANG CHỦ</button>
-          <h1>CHỌN TƯỚNG &amp; ĐẤU TRƯỜNG</h1>
-          <div class="filter-bar">
-            ${filterKeys
-              .map(
-                (k) =>
-                  `<button class="btn-bronze filter-pill ${this.universeFilter === k ? 'active' : ''}" data-filter="${k}">${UNIVERSE_LABELS[k]}</button>`
-              )
-              .join('')}
-          </div>
-        </div>
-
-        <div class="select-main">
-          ${renderPreview(p1, 0)}
-
-          <div class="bronze-panel roster-center">
-            <div class="roster-picker-bar">
-              <div class="picker-tabs">
-                <button id="btn-pick-p1" class="btn-bronze ${this.activeSlotPicker === 0 ? 'active' : ''}">Đang chọn: P1</button>
-                <button id="btn-pick-p2" class="btn-bronze ${this.activeSlotPicker === 1 ? 'active' : ''}">Đang chọn: P2</button>
-              </div>
-              <button id="btn-random-chars" class="btn-bronze">🎲 NGẪU NHIÊN</button>
-            </div>
-
-            <div class="roster-grid">
-              ${filteredRoster
-                .map((c) => {
-                  const isP1 = c.character_id === this.p1CharId;
-                  const isP2 = c.character_id === this.p2CharId;
-                  const cls = isP1 && isP2 ? 'sel-both' : isP1 ? 'sel-p1' : isP2 ? 'sel-p2' : '';
-                  const tagHtml =
-                    isP1 && isP2
-                      ? '<span class="char-tile-tag tag-p1">P1/2</span>'
-                      : isP1
-                      ? '<span class="char-tile-tag tag-p1">P1</span>'
-                      : isP2
-                      ? '<span class="char-tile-tag tag-p2">P2</span>'
-                      : '';
-                  return `
-                    <button class="char-tile ${cls}" data-char-id="${c.character_id}" title="${c.name} — ${c.weaponDescription}">
-                      <span class="char-tile-code">${c.folder.replace('Char_', '#')}</span>
-                      ${tagHtml}
-                      <img src="${getCharacterPortraitUrl(c)}" alt="${c.name}" />
-                      <div class="char-tile-name">${c.name}</div>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </div>
-
-          ${renderPreview(p2, 1)}
-        </div>
-
-        <div class="bronze-panel select-footer">
-          <div class="arena-strip">
-            ${ARENAS.map(
-              (a) => `
-              <div class="arena-card ${this.selectedArenaId === a.id ? 'selected' : ''}" data-arena-id="${a.id}" style="background-image:url('${a.imagePath}')">
-                <div class="arena-card-title">${a.name}</div>
-                <div class="arena-card-sub">${a.subtitle}</div>
-              </div>
-            `
-            ).join('')}
-          </div>
-
-          <div class="match-opts">
-            <div class="opt-row">
-              <span>Thể thức:</span>
-              <div class="opt-pills">
-                <button class="btn-bronze ${this.roundsToWin === 1 ? 'active' : ''}" data-rounds="1">Bo1</button>
-                <button class="btn-bronze ${this.roundsToWin === 2 ? 'active' : ''}" data-rounds="2">Bo3</button>
-                <button class="btn-bronze ${this.roundsToWin === 3 ? 'active' : ''}" data-rounds="3">Bo5</button>
-              </div>
-            </div>
-            <div class="opt-row">
-              <span>Độ khó AI:</span>
-              <div class="opt-pills">
-                <button class="btn-bronze ${this.selectedDifficulty === 'EASY' ? 'active' : ''}" data-diff="EASY">Dễ</button>
-                <button class="btn-bronze ${this.selectedDifficulty === 'NORMAL' ? 'active' : ''}" data-diff="NORMAL">Thường</button>
-                <button class="btn-bronze ${this.selectedDifficulty === 'HARD' ? 'active' : ''}" data-diff="HARD">Khó</button>
-              </div>
-            </div>
-          </div>
-
-          <button id="btn-launch-battle" class="btn-gold btn-start-fight">⚔ VÀO TRẬN!</button>
-        </div>
-      </div>
-    `;
-
-    // Wire events
-    this.stageFrame.querySelector('#btn-back-title')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.showTitleScreen();
-    });
-
-    this.stageFrame.querySelector('#btn-pick-p1')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.activeSlotPicker = 0;
-      this.showSelectScreen();
-    });
-
-    this.stageFrame.querySelector('#btn-pick-p2')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.activeSlotPicker = 1;
-      this.showSelectScreen();
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-select-slot]').forEach((card) => {
-      card.addEventListener('click', () => {
-        this.activeSlotPicker = Number(card.dataset.selectSlot) as 0 | 1;
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    this.selectScreen = new CharacterSelectScreen(this.stageFrame, {
+      variant: 'OFFLINE',
+      mode: this.selectedMode,
+      p1CharId: this.p1CharId,
+      p2CharId: this.p2CharId,
+      arenaId: this.selectedArenaId,
+      roundsToWin: this.roundsToWin,
+      difficulty: this.selectedDifficulty,
+      onModeChange: (mode) => {
+        this.selectedMode = mode;
+      },
+      onCharsChange: (p1Id, p2Id) => {
+        this.p1CharId = p1Id;
+        this.p2CharId = p2Id;
+      },
+      onArenaChange: (arenaId) => {
+        this.selectedArenaId = arenaId;
+      },
+      onRoundsChange: (rounds) => {
+        this.roundsToWin = rounds;
+      },
+      onDifficultyChange: (diff) => {
+        this.selectedDifficulty = diff;
+      },
+      onLaunchBattle: () => {
+        this.audio.playSfx('gong');
+        void this.startBattle();
+      },
+      onBack: () => {
         this.audio.playSfx('ui_click');
-        this.universeFilter = btn.dataset.filter || 'ALL';
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-char-id]').forEach((tile) => {
-      tile.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        const cid = tile.dataset.charId!;
-        if (this.activeSlotPicker === 0) {
-          this.p1CharId = cid;
-        } else {
-          this.p2CharId = cid;
-        }
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelector('#btn-random-chars')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      const r1 = ROSTER[Math.floor(Math.random() * ROSTER.length)];
-      let r2 = ROSTER[Math.floor(Math.random() * ROSTER.length)];
-      if (r2.character_id === r1.character_id) {
-        r2 = ROSTER[(ROSTER.indexOf(r1) + 1) % ROSTER.length];
-      }
-      this.p1CharId = r1.character_id;
-      this.p2CharId = r2.character_id;
-      this.showSelectScreen();
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-arena-id]').forEach((card) => {
-      card.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        this.selectedArenaId = card.dataset.arenaId as ArenaId;
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-rounds]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        this.roundsToWin = Number(btn.dataset.rounds);
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-diff]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        this.selectedDifficulty = btn.dataset.diff as Difficulty;
-        this.showSelectScreen();
-      });
-    });
-
-    this.stageFrame.querySelector('#btn-launch-battle')?.addEventListener('click', () => {
-      this.audio.playSfx('gong');
-      this.startBattle();
+        this.showTitleScreen();
+      },
+      onPlaySfx: (sfx) => this.audio.playSfx(sfx),
     });
   }
 
@@ -664,6 +478,7 @@ export class AppController {
   // ===========================================================================
   public async startBattle(): Promise<void> {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     this.currentScreen = 'BATTLE';
     this.paused = false;
     this.renderedMathQuestionId = '';
@@ -1521,14 +1336,22 @@ export class AppController {
   }
 
   private updateOnlineConnectionBadges(): void {
+    const ping = this.formatPingBadgeText();
+    if (this.currentScreen === 'ONLINE_ROOM' && this.selectScreen) {
+      this.selectScreen.updatePingBadge(ping);
+      return;
+    }
     const badge = this.stageFrame.querySelector('#online-ping-badge') as HTMLElement | null;
     if (!badge) return;
-    const { label, cls } = this.formatPingBadgeText();
-    badge.textContent = label;
-    badge.className = cls;
+    badge.textContent = ping.label;
+    badge.className = ping.cls;
   }
 
   private renderOnlineErrorBanner(): void {
+    if (this.currentScreen === 'ONLINE_ROOM' && this.selectScreen) {
+      this.selectScreen.setOnlineError(this.onlineError);
+      return;
+    }
     const el = this.stageFrame.querySelector('#online-error-banner') as HTMLElement | null;
     if (!el) return;
     if (this.onlineError) {
@@ -1560,6 +1383,7 @@ export class AppController {
   // ===========================================================================
   public showOnlineHub(): void {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     if (this.onlineRoom) {
       this.onlineClient.leaveRoom();
       this.onlineRoom = null;
@@ -1802,7 +1626,7 @@ export class AppController {
   }
 
   // ===========================================================================
-  // SCREEN 5: ONLINE WAITING ROOM (SHARED LOBBY, CHARACTER PICK & READY)
+  // SCREEN 5: TEKKEN 8 AAA ONLINE WAITING ROOM (SHARED LOBBY & LIVE SYNC)
   // ===========================================================================
   public showOnlineRoom(): void {
     const room = this.onlineRoom;
@@ -1811,7 +1635,14 @@ export class AppController {
       return;
     }
 
+    const ping = this.formatPingBadgeText();
+    if (this.currentScreen === 'ONLINE_ROOM' && this.selectScreen) {
+      this.selectScreen.syncOnlineRoom(room, ping, this.onlineError);
+      return;
+    }
+
     this.stopBattleLoop();
+    this.destroySelectScreen();
     this.currentScreen = 'ONLINE_ROOM';
     this.onlineMirror = null;
     this.onlineMathPrompt = null;
@@ -1819,262 +1650,24 @@ export class AppController {
     this.audio.setBgmDucked(false);
     this.audio.playBgm('menu');
 
-    const yourSlot = room.yourSlot;
-    const isHost = yourSlot === 0;
-    const myPlayer = room.players[yourSlot];
-    const p1 = room.players[0];
-    const p2 = room.players[1];
-    const p1Char = p1 ? ROSTER_MAP[p1.charId] : null;
-    const p2Char = p2 ? ROSTER_MAP[p2.charId] : null;
-    const ping = this.formatPingBadgeText();
-
-    const filteredRoster = ROSTER.filter((c) => {
-      if (this.onlineRoomFilter === 'ALL') return true;
-      if (this.onlineRoomFilter === 'CORE') return c.isCoreRoster;
-      return c.universe === this.onlineRoomFilter;
-    });
-
-    const renderOnlineSlot = (slot: 0 | 1) => {
-      const player = room.players[slot];
-      const isYou = slot === yourSlot;
-
-      if (!player) {
-        return `
-          <div class="bronze-panel fighter-preview-card waiting-slot-card">
-            <div class="preview-slot-badge">
-              <span class="slot-p2">ĐỐI THỦ (P2)</span>
-              <span>ĐANG CHỜ...</span>
-            </div>
-            <div class="waiting-slot-body">
-              <div class="waiting-spinner">⚔</div>
-              <div class="waiting-title">ĐANG CHỜ ĐỐI THỦ VÀO PHÒNG</div>
-              <div class="waiting-sub">Gửi mã phòng bên dưới cho bạn bè hoặc chờ người chơi ghép nhanh:</div>
-              <div class="waiting-big-code">${room.roomCode}</div>
-            </div>
-          </div>
-        `;
-      }
-
-      const char = ROSTER_MAP[player.charId] || ROSTER[0];
-      const atkPct = Math.round(((char.stats.damageMult - 0.85) / 0.35) * 100);
-      const reachPct = Math.round(((char.stats.reach - 90) / 72) * 100);
-      const spdPct = Math.round(((char.stats.speed - 300) / 130) * 100);
-      const weaponIcons = char.anchors
-        .filter((a) => a.spritePath)
-        .map(
-          (a) =>
-            `<img class="preview-weapon-thumb" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${a.weaponName}" title="${a.weaponName}" />`
-        )
-        .join('');
-
-      return `
-        <div class="bronze-panel fighter-preview-card ${isYou ? 'picking' : ''}">
-          <div class="preview-slot-badge">
-            <span class="${slot === 0 ? 'slot-p1' : 'slot-p2'}">
-              ${slot === 0 ? '👑 P1' : '⚔ P2'} • ${this.escapeHtml(player.name)}${isYou ? ' (BẠN)' : ''}
-            </span>
-            <span class="ready-badge ${player.ready ? 'is-ready' : ''}">
-              ${player.ready ? '✅ SẴN SÀNG' : '⏳ CHỌN TƯỚNG'}
-            </span>
-          </div>
-          <div class="preview-sprite-box ${slot === 1 ? 'flip' : ''}">
-            <img class="preview-char-img" src="${getCharacterSpriteUrl(char)}" alt="${char.name}" />
-            ${weaponIcons ? `<div class="preview-weapons-dock">${weaponIcons}</div>` : ''}
-          </div>
-          <div class="preview-char-name">${char.name}</div>
-          <div class="preview-char-title">${char.title} • ${player.rttMs} ms</div>
-          <div class="preview-weapon">⚔ ${char.weaponDescription}</div>
-          <div class="stat-bars">
-            <div class="stat-row"><span>Sát thương</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, atkPct))}%"></div></div><strong>${Math.round(char.stats.damageMult * 100)}</strong></div>
-            <div class="stat-row"><span>Tầm đánh</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, reachPct))}%"></div></div><strong>${char.stats.reach}</strong></div>
-            <div class="stat-row"><span>Tốc độ</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(25, spdPct))}%"></div></div><strong>${Math.round(char.stats.speed / 4)}</strong></div>
-          </div>
-          <div class="preview-skills">
-            <div><b>Chiêu 1 (25 SP):</b> ${char.skills.t1Name}</div>
-            <div><b>Ulti (50 SP):</b> ${char.skills.t2Name}</div>
-          </div>
-        </div>
-      `;
-    };
-
-    const filterKeys = ['ALL', 'CORE', 'ONE_PIECE', 'NARUTO', 'THREE_KINGDOMS', 'BONUS'];
-    const myReady = Boolean(myPlayer?.ready);
-    const bothPresent = Boolean(p1 && p2);
-
-    this.stageFrame.innerHTML = `
-      <div class="select-screen">
-        <div class="bronze-panel select-header">
-          <button id="btn-leave-room" class="btn-bronze">◀ RỜI PHÒNG</button>
-          <div class="room-code-pill">
-            <span>MÃ PHÒNG:</span>
-            <strong id="room-code-value">${room.roomCode}</strong>
-            <button id="btn-copy-code" class="btn-bronze room-copy-btn">📋 SAO CHÉP</button>
-          </div>
-          <div class="online-header-right">
-            <div class="filter-bar">
-              ${filterKeys
-                .map(
-                  (k) =>
-                    `<button class="btn-bronze filter-pill ${this.onlineRoomFilter === k ? 'active' : ''}" data-room-filter="${k}">${UNIVERSE_LABELS[k]}</button>`
-                )
-                .join('')}
-            </div>
-            <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
-          </div>
-        </div>
-
-        <div class="select-main">
-          ${renderOnlineSlot(0)}
-
-          <div class="bronze-panel roster-center">
-            <div class="roster-picker-bar">
-              <div class="picker-tabs" style="align-items:center">
-                <span class="online-slot-hint">
-                  ${yourSlot === 0 ? '👑 Bạn là Chủ Phòng (P1)' : '⚔ Bạn là Khách (P2)'} — Chọn tướng cho đội của bạn
-                </span>
-              </div>
-              <button id="btn-online-random-char" class="btn-bronze">🎲 NGẪU NHIÊN</button>
-            </div>
-
-            <div id="online-error-banner" class="online-error-banner ${this.onlineError ? 'visible' : ''}" style="margin-bottom:6px">
-              ${this.onlineError ? `⚠ ${this.escapeHtml(this.onlineError)}` : ''}
-            </div>
-
-            <div class="roster-grid">
-              ${filteredRoster
-                .map((c) => {
-                  const isP1 = p1Char?.character_id === c.character_id;
-                  const isP2 = p2Char?.character_id === c.character_id;
-                  const cls = isP1 && isP2 ? 'sel-both' : isP1 ? 'sel-p1' : isP2 ? 'sel-p2' : '';
-                  const tagHtml =
-                    isP1 && isP2
-                      ? '<span class="char-tile-tag tag-p1">P1/2</span>'
-                      : isP1
-                      ? '<span class="char-tile-tag tag-p1">P1</span>'
-                      : isP2
-                      ? '<span class="char-tile-tag tag-p2">P2</span>'
-                      : '';
-                  return `
-                    <button class="char-tile ${cls}" data-online-char="${c.character_id}" title="${c.name} — ${c.weaponDescription}">
-                      <span class="char-tile-code">${c.folder.replace('Char_', '#')}</span>
-                      ${tagHtml}
-                      <img src="${getCharacterPortraitUrl(c)}" alt="${c.name}" />
-                      <div class="char-tile-name">${c.name}</div>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </div>
-
-          ${renderOnlineSlot(1)}
-        </div>
-
-        <div class="bronze-panel select-footer">
-          <div class="arena-strip">
-            ${ARENAS.map(
-              (a) => `
-              <div
-                class="arena-card ${room.arenaId === a.id ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
-                data-online-arena="${a.id}"
-                style="background-image:url('${a.imagePath}')"
-              >
-                <div class="arena-card-title">${a.name}</div>
-                <div class="arena-card-sub">${isHost ? a.subtitle : room.arenaId === a.id ? 'Sân đã chọn' : 'Chủ phòng chọn'}</div>
-              </div>
-            `
-            ).join('')}
-          </div>
-
-          <div class="match-opts">
-            <div class="opt-row">
-              <span>Thể thức:</span>
-              <div class="opt-pills">
-                <button class="btn-bronze ${room.roundsToWin === 1 ? 'active' : ''}" data-online-rounds="1" ${isHost ? '' : 'disabled'}>Bo1</button>
-                <button class="btn-bronze ${room.roundsToWin === 2 ? 'active' : ''}" data-online-rounds="2" ${isHost ? '' : 'disabled'}>Bo3</button>
-                <button class="btn-bronze ${room.roundsToWin === 3 ? 'active' : ''}" data-online-rounds="3" ${isHost ? '' : 'disabled'}>Bo5</button>
-              </div>
-            </div>
-            <div class="opt-row">
-              <span>Trạng thái:</span>
-              <span style="color:var(--gold-bright)">
-                ${!bothPresent ? 'Chờ người chơi thứ 2...' : p1?.ready && p2?.ready ? 'Đang khởi trận!' : 'Cả 2 bấm Sẵn Sàng để bắt đầu'}
-              </span>
-            </div>
-          </div>
-
-          <button id="btn-online-ready" class="${myReady ? 'btn-bronze btn-ready-cancel' : 'btn-gold'} btn-start-fight">
-            ${myReady ? '✕ HỦY SẴN SÀNG' : bothPresent ? '⚔ SẴN SÀNG!' : '✓ SẴN SÀNG CHỜ'}
-          </button>
-        </div>
-      </div>
-    `;
-
-    // Wire Waiting Room events
-    this.stageFrame.querySelector('#btn-leave-room')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.onlineClient.leaveRoom();
-      this.onlineRoom = null;
-      this.showOnlineHub();
-    });
-
-    this.stageFrame.querySelector('#btn-copy-code')?.addEventListener('click', (e) => {
-      this.audio.playSfx('ui_click');
-      const btn = e.currentTarget as HTMLElement;
-      navigator.clipboard?.writeText(room.roomCode).catch(() => {});
-      btn.textContent = '✅ ĐÃ CHÉP!';
-      window.setTimeout(() => {
-        btn.textContent = '📋 SAO CHÉP';
-      }, 1400);
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-room-filter]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    this.selectScreen = new CharacterSelectScreen(this.stageFrame, {
+      variant: 'ONLINE_ROOM',
+      room,
+      pingBadge: ping,
+      onlineError: this.onlineError,
+      onUpdateLoadout: (updates) => {
+        if (updates.charId) this.onlineCharId = updates.charId;
+        if (updates.arenaId) this.selectedArenaId = updates.arenaId;
+        if (updates.roundsToWin) this.roundsToWin = updates.roundsToWin;
+        this.onlineClient.updateLoadout(updates);
+      },
+      onLeaveRoom: () => {
         this.audio.playSfx('ui_click');
-        this.onlineRoomFilter = btn.dataset.roomFilter || 'ALL';
-        this.showOnlineRoom();
-      });
-    });
-
-    this.stageFrame.querySelectorAll<HTMLElement>('[data-online-char]').forEach((tile) => {
-      tile.addEventListener('click', () => {
-        this.audio.playSfx('ui_click');
-        const cid = tile.dataset.onlineChar!;
-        this.onlineCharId = cid;
-        this.onlineClient.updateLoadout({ charId: cid });
-      });
-    });
-
-    this.stageFrame.querySelector('#btn-online-random-char')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      const rand = ROSTER[Math.floor(Math.random() * ROSTER.length)];
-      this.onlineCharId = rand.character_id;
-      this.onlineClient.updateLoadout({ charId: rand.character_id });
-    });
-
-    if (isHost) {
-      this.stageFrame.querySelectorAll<HTMLElement>('[data-online-arena]').forEach((card) => {
-        card.addEventListener('click', () => {
-          this.audio.playSfx('ui_click');
-          const arenaId = card.dataset.onlineArena as ArenaId;
-          this.selectedArenaId = arenaId;
-          this.onlineClient.updateLoadout({ arenaId });
-        });
-      });
-
-      this.stageFrame.querySelectorAll<HTMLElement>('[data-online-rounds]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.audio.playSfx('ui_click');
-          const rounds = Number(btn.dataset.onlineRounds);
-          this.roundsToWin = rounds;
-          this.onlineClient.updateLoadout({ roundsToWin: rounds });
-        });
-      });
-    }
-
-    this.stageFrame.querySelector('#btn-online-ready')?.addEventListener('click', () => {
-      this.audio.playSfx(myReady ? 'ui_click' : 'gong');
-      this.onlineClient.updateLoadout({ ready: !myReady });
+        this.onlineClient.leaveRoom();
+        this.onlineRoom = null;
+        this.showOnlineHub();
+      },
+      onPlaySfx: (sfx) => this.audio.playSfx(sfx),
     });
   }
 
@@ -2090,6 +1683,7 @@ export class AppController {
     p2Name: string;
   }): Promise<void> {
     this.stopBattleLoop();
+    this.destroySelectScreen();
     this.currentScreen = 'ONLINE_BATTLE';
     this.battle = null;
     this.onlineMatchInfo = info;
