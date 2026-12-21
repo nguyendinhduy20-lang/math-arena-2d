@@ -137,12 +137,17 @@ const PASSIVE_NAMES: Record<string, string> = {
   PET_BRITISH_CAT: 'Khí Chất Quý Tộc',
   PET_NATIVE_DOG: 'Bản Lĩnh Giữ Nhà',
   PET_SHIBA_INU: 'Bướng Bỉnh Bất Khuất',
+  son_tinh: 'Uy Linh Tản Viên',
+  hai_ba_trung: 'Song Trưng Đồng Tâm',
+  office_lady: 'Áp Lực Deadline',
+  it_guy: 'Cày Đêm Fix Bug',
+  mekong_girl: 'Hào Sảng Miệt Vườn',
 };
 
 /**
  * Per-character framing metadata for Tekken 8 Hero Showcase & Portrait Tiles.
- * Quadrupeds (Char_35–38) and compact/wide fighters receive elevated Y offsets and tuned scales
- * so their faces and bodies align proudly at eye level above the roster grid.
+ * Quadrupeds (Char_35–38), mounted cavalry (Hai Bà Trưng), and compact/wide fighters receive
+ * elevated Y offsets and tuned scales so their faces and bodies align proudly above the grid.
  */
 const FRAMING_OVERRIDES: Record<
   string,
@@ -153,6 +158,12 @@ const FRAMING_OVERRIDES: Record<
   PET_BRITISH_CAT: { portraitCropPos: '70% 26%', showcaseScale: 0.96, showcaseOffsetY: -36 },
   PET_NATIVE_DOG: { portraitCropPos: '70% 24%', showcaseScale: 0.96, showcaseOffsetY: -32 },
   PET_SHIBA_INU: { portraitCropPos: '70% 24%', showcaseScale: 0.96, showcaseOffsetY: -32 },
+  // Vietnamese Legends — Hai Bà Trưng mounted elephant gets wide elevated showcase framing!
+  son_tinh: { portraitCropPos: '50% 22%', showcaseScale: 1.04, showcaseOffsetY: 12 },
+  hai_ba_trung: { portraitCropPos: '46% 24%', showcaseScale: 0.94, showcaseOffsetY: -20 },
+  office_lady: { portraitCropPos: '50% 20%', showcaseScale: 1.04, showcaseOffsetY: 16 },
+  it_guy: { portraitCropPos: '50% 20%', showcaseScale: 1.04, showcaseOffsetY: 16 },
+  mekong_girl: { portraitCropPos: '50% 20%', showcaseScale: 1.04, showcaseOffsetY: 16 },
   // Compact / Wide Expansion Fighters
   PKM_PIKACHU: { portraitCropPos: '50% 28%', showcaseScale: 0.94, showcaseOffsetY: -22 },
   PKM_SNORLAX: { portraitCropPos: '50% 24%', showcaseScale: 0.94, showcaseOffsetY: -16 },
@@ -182,19 +193,18 @@ export function resolveCategoryForCharacter(char: CharacterConfig): RosterCatego
 }
 
 /**
- * Curated Tekken 8 Symmetrical 15×3 Split-Wing Roster Placement:
+ * Curated Tekken 8 Symmetrical 15×3 Split-Wing Roster Placement (100% FULL — 43 Playable Fighters!):
  * - Center Spine (Col 8):
  *     Row 1: Son Goku (UI) [Center Boss]
  *     Rows 2–3: Tall 2-row "?" RANDOM tile
- * - Left Wing (Cols 1..7, 21 slots): 19 live fighters + 2 NEW slots on far-left outer edge (Col 1, Rows 2–3)
- * - Right Wing (Cols 9..15, 21 slots): 18 live fighters + 3 NEW slots on far-right outer edge (Col 15, Rows 1–3)
- * Every color group forms clean visual clusters reminiscent of Tekken 8's iconic roster!
+ * - Left Wing (Cols 1..7, 21 slots): International Guests (Steel Blue flank) + One Piece + Naruto + Cats + Originals
+ * - Right Wing (Cols 9..15, 21 slots): Tam Quốc + DBZ/Pokémon + Dogs + Vietnamese Legends Cluster (Steel Blue outer flank!)
  */
 const CURATED_SLOTS: Array<{ id: string; row: 1 | 2 | 3; col: number; boss?: boolean }> = [
   // CENTER SPINE (Col 8, Row 1) — Center Crown Fighter
   { id: 'DBZ_GOKU_UI', row: 1, col: 8, boss: true },
 
-  // === LEFT WING (Cols 1..7) ===
+  // === LEFT WING (Cols 1..7 — 21 fighters) ===
   // Row 1 (Cols 1..7): Guests + One Piece & Naruto icons flanking Center Spine
   { id: 'OP_KATAKURI', row: 1, col: 1 },
   { id: 'LOL_YASUO', row: 1, col: 2 },
@@ -204,7 +214,8 @@ const CURATED_SLOTS: Array<{ id: string; row: 1 | 2 | 3; col: number; boss?: boo
   { id: 'NR_NARUTO', row: 1, col: 6 },
   { id: 'NR_SASUKE', row: 1, col: 7 },
 
-  // Row 2 (Cols 2..7; Col 1 is NEW): Guests + One Piece & Naruto Base Roster
+  // Row 2 (Cols 1..7): Guests + One Piece & Naruto Base Roster
+  { id: 'LOL_AHRI', row: 2, col: 1 },
   { id: 'LOL_ZED', row: 2, col: 2 },
   { id: 'OP_LAW', row: 2, col: 3 },
   { id: 'OP_MIHAWK', row: 2, col: 4 },
@@ -212,7 +223,8 @@ const CURATED_SLOTS: Array<{ id: string; row: 1 | 2 | 3; col: number; boss?: boo
   { id: 'NR_ITACHI', row: 2, col: 6 },
   { id: 'NR_GAARA', row: 2, col: 7 },
 
-  // Row 3 (Cols 2..7; Col 1 is NEW): Pet Fighters (Cats) + Expansion + Base
+  // Row 3 (Cols 1..7): Guest + Pet Fighters (Cats) + Expansion Originals + Base
+  { id: 'LOL_LEESIN', row: 3, col: 1 },
   { id: 'PET_GINGER_CAT', row: 3, col: 2 },
   { id: 'PET_BRITISH_CAT', row: 3, col: 3 },
   { id: 'ORIG_DRAKE', row: 3, col: 4 },
@@ -220,74 +232,36 @@ const CURATED_SLOTS: Array<{ id: string; row: 1 | 2 | 3; col: number; boss?: boo
   { id: 'ORIG_MOMO', row: 3, col: 6 },
   { id: 'NR_ROCKLEE', row: 3, col: 7 },
 
-  // === RIGHT WING (Cols 9..15; Col 15 is 3 NEW Coming-Soon DLC tiles) ===
-  // Row 1 (Cols 9..14): Tam Quốc Titans + Guest
+  // === RIGHT WING (Cols 9..15 — 21 fighters, Vietnamese Legends clustered in Steel Blue on Cols 14–15!) ===
+  // Row 1 (Cols 9..15): Tam Quốc Titans + Vietnamese Legends (Nữ Văn Phòng, Sơn Tinh)
   { id: 'TQ_LUBO', row: 1, col: 9 },
   { id: 'TQ_QUANVU', row: 1, col: 10 },
   { id: 'TQ_TRIEUVAN', row: 1, col: 11 },
   { id: 'TQ_TRUONGPHI', row: 1, col: 12 },
   { id: 'TQ_DIEUTHUYEN', row: 1, col: 13 },
-  { id: 'LOL_AHRI', row: 1, col: 14 },
+  { id: 'office_lady', row: 1, col: 14 },
+  { id: 'son_tinh', row: 1, col: 15 },
 
-  // Row 2 (Cols 9..14): Tam Quốc Strategists & Emperors + Guest
+  // Row 2 (Cols 9..15): Tam Quốc Strategists & Emperors + Vietnamese Legends (Nam IT, Hai Bà Trưng)
   { id: 'TQ_GIACATLUONG', row: 2, col: 9 },
   { id: 'TQ_CHUDU', row: 2, col: 10 },
   { id: 'TQ_TUMAAY', row: 2, col: 11 },
   { id: 'TQ_TAOTHAO', row: 2, col: 12 },
   { id: 'TQ_LUBI', row: 2, col: 13 },
-  { id: 'LOL_LEESIN', row: 2, col: 14 },
+  { id: 'it_guy', row: 2, col: 14 },
+  { id: 'hai_ba_trung', row: 2, col: 15 },
 
-  // Row 3 (Cols 9..14): Expansion (DBZ + Pokémon) + Pet Fighters (Dogs)
+  // Row 3 (Cols 9..15): Expansion (DBZ + Pokémon) + Pet Fighters (Dogs) + Cô Gái Miền Tây
   { id: 'DBZ_FAT_BUU', row: 3, col: 9 },
   { id: 'PKM_MEWTWO', row: 3, col: 10 },
   { id: 'PKM_PIKACHU', row: 3, col: 11 },
   { id: 'PKM_SNORLAX', row: 3, col: 12 },
   { id: 'PET_NATIVE_DOG', row: 3, col: 13 },
   { id: 'PET_SHIBA_INU', row: 3, col: 14 },
+  { id: 'mekong_girl', row: 3, col: 15 },
 ];
 
-export const COMING_SOON_SLOTS: ComingSoonSlotMeta[] = [
-  {
-    slot_id: 'CS_L_R2',
-    label: 'NEW',
-    category: 'guest_characters',
-    grid_slot: { row: 2, col: 1, wing: 'left' },
-    is_locked: true,
-    tooltip: 'Đấu sĩ khách mời bí ẩn — Sắp ra mắt!',
-  },
-  {
-    slot_id: 'CS_L_R3',
-    label: 'NEW',
-    category: 'pet_fighters',
-    grid_slot: { row: 3, col: 1, wing: 'left' },
-    is_locked: true,
-    tooltip: 'Đấu sĩ thú cưng mới — Sắp ra mắt!',
-  },
-  {
-    slot_id: 'CS_R_R1',
-    label: 'NEW',
-    category: 'guest_characters',
-    grid_slot: { row: 1, col: 15, wing: 'right' },
-    is_locked: true,
-    tooltip: 'Khách mời đặc biệt mới — Sắp ra mắt!',
-  },
-  {
-    slot_id: 'CS_R_R2',
-    label: 'NEW',
-    category: 'expansion',
-    grid_slot: { row: 2, col: 15, wing: 'right' },
-    is_locked: true,
-    tooltip: 'Gói mở rộng mới — Sắp ra mắt!',
-  },
-  {
-    slot_id: 'CS_R_R3',
-    label: 'NEW',
-    category: 'pet_fighters',
-    grid_slot: { row: 3, col: 15, wing: 'right' },
-    is_locked: true,
-    tooltip: 'Đấu sĩ thú cưng mới — Sắp ra mắt!',
-  },
-];
+export const COMING_SOON_SLOTS: ComingSoonSlotMeta[] = [];
 
 function buildCharacterSelectConfig(): CharacterSelectSlotMeta[] {
   const result: CharacterSelectSlotMeta[] = [];

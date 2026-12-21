@@ -411,7 +411,7 @@ export class CharacterSelectScreen {
           <div class="t8-center-logo">
             <span class="t8-logo-main">TOÁN CHIẾN</span><span class="t8-logo-accent">2D</span>
             <span class="t8-logo-sub" id="t8-logo-sub">
-              ${opts.variant === 'ONLINE_ROOM' ? 'ONLINE PvP • CHỌN CHIẾN BINH' : 'CHỌN ĐẤU SĨ • 38 TƯỚNG'}
+              ${opts.variant === 'ONLINE_ROOM' ? 'ONLINE PvP • CHỌN CHIẾN BINH' : `CHỌN ĐẤU SĨ • ${CHARACTER_SELECT_CONFIG.length} TƯỚNG`}
             </span>
           </div>
           ${rightHeaderHtml}
@@ -1184,7 +1184,7 @@ export class CharacterSelectScreen {
         <button id="t8-stage-back" class="t8-hdr-btn">← ĐỔI TƯỚNG</button>
         <div class="t8-stage-title-wrap">
           <div class="t8-stage-kicker">BƯỚC 2 • THIẾT LẬP TRẬN ĐẤU</div>
-          <h2 class="t8-stage-title">CHỌN SÀN ĐẤU (8 ĐẤU TRƯỜNG)</h2>
+          <h2 class="t8-stage-title">CHỌN SÀN ĐẤU (${ARENAS.length} ĐẤU TRƯỜNG)</h2>
         </div>
         <div class="t8-stage-matchup">
           <img src="${getCharacterPortraitUrl(p1)}" alt="${escapeHtml(p1.name)}" />

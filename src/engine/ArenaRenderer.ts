@@ -168,6 +168,52 @@ export class ArenaRenderer {
         alpha: 0.32 + Math.random() * 0.42,
         color: Math.random() > 0.5 ? '#7fe6ff' : (Math.random() > 0.5 ? '#ff9ee0' : '#ffe29c'),
       };
+    } else if (arena.particleType === 'co_loa_braziers') {
+      // Cổ Loa Thành: rising golden-orange embers from left & right bronze pedestals + sunset dust
+      const isEmber = Math.random() > 0.35;
+      const fromLeft = Math.random() > 0.5;
+      return {
+        x: randomPos
+          ? Math.random() * width
+          : isEmber
+          ? (fromLeft ? width * 0.125 : width * 0.88) + (Math.random() - 0.5) * 34
+          : Math.random() * width,
+        y: randomPos ? Math.random() * height * 0.82 : isEmber ? height * 0.55 + Math.random() * 18 : height * 0.65,
+        vx: (Math.random() - 0.5) * 24 + 8,
+        vy: isEmber ? -(28 + Math.random() * 48) : -(6 + Math.random() * 12),
+        size: isEmber ? 2.0 + Math.random() * 3.4 : 1.5 + Math.random() * 2.2,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.6,
+        alpha: isEmber ? 0.5 + Math.random() * 0.45 : 0.26 + Math.random() * 0.32,
+        color: isEmber ? (Math.random() > 0.4 ? '#ff9c38' : '#ffe57f') : '#ffd996',
+      };
+    } else if (arena.particleType === 'office_sunbeams') {
+      // Văn Phòng Công Sở: soft sunlit dust motes floating lazily in late-afternoon window rays
+      return {
+        x: randomPos ? Math.random() * width : -12,
+        y: randomPos ? Math.random() * height * 0.86 : height * (0.14 + Math.random() * 0.68),
+        vx: 8 + Math.random() * 14,
+        vy: 3 + Math.random() * 7,
+        size: 1.4 + Math.random() * 2.2,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.1,
+        alpha: 0.22 + Math.random() * 0.34,
+        color: Math.random() > 0.4 ? '#fff4d4' : '#ffe2a8',
+      };
+    } else if (arena.particleType === 'mekong_river') {
+      // Miền Tây Sông Nước: drifting green mangrove leaves + warm sunlight motes
+      const isLeaf = Math.random() > 0.68;
+      return {
+        x: randomPos ? Math.random() * width : width + 18,
+        y: randomPos ? Math.random() * height * 0.78 : height * (0.12 + Math.random() * 0.56),
+        vx: -(16 + Math.random() * 26),
+        vy: isLeaf ? 10 + Math.random() * 16 : -4 + Math.random() * 8,
+        size: isLeaf ? 5.2 + Math.random() * 3.4 : 1.8 + Math.random() * 2.4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.8,
+        alpha: isLeaf ? 0.76 : 0.35 + Math.random() * 0.35,
+        color: isLeaf ? '#65b34c' : '#ffedb0',
+      };
     } else {
       // Three Kingdoms fire embers rising from left/right braziers
       const fromLeft = Math.random() > 0.5;
@@ -867,6 +913,109 @@ export class ArenaRenderer {
         ctx.fill();
       }
       ctx.restore();
+    } else if (arena.id === 'co_loa_citadel_stage') {
+      // Cổ Loa Thành: flickering sacred flames on both bronze pedestals + warm golden sunset haze
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const braziers = [
+        [ox + drawW * 0.125, oy + drawH * 0.548],
+        [ox + drawW * 0.880, oy + drawH * 0.548],
+      ];
+      for (let i = 0; i < braziers.length; i++) {
+        const [bx, by] = braziers[i];
+        const flicker = 0.78 + Math.sin(globalTime * 13.5 + i * 2.3) * 0.14 + Math.cos(globalTime * 21 + i) * 0.08;
+        const glowR = 88 * flicker;
+        const lg = ctx.createRadialGradient(bx, by, 4, bx, by, glowR);
+        lg.addColorStop(0, `rgba(255, 240, 168, ${0.42 * flicker})`);
+        lg.addColorStop(0.42, `rgba(255, 146, 46, ${0.24 * flicker})`);
+        lg.addColorStop(1, 'rgba(255, 100, 20, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(bx, by, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dancing flame tongue above bronze cauldron
+        const sway = Math.sin(globalTime * 11 + i * 1.9) * 5;
+        ctx.fillStyle = `rgba(255, 210, 95, ${0.65 * flicker})`;
+        ctx.beginPath();
+        ctx.moveTo(bx - 12, by + 6);
+        ctx.quadraticCurveTo(bx + sway, by - 28 * flicker, bx + 12, by + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (arena.id === 'modern_office_stage') {
+      // Văn Phòng Công Sở: warm golden late-afternoon sunbeams slanting from left skyline windows
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const rayPulse = 0.065 + Math.sin(globalTime * 0.85) * 0.018;
+      const shafts = [
+        { x0: 0.08, x1: 0.24, bx0: 0.24, bx1: 0.44 },
+        { x0: 0.24, x1: 0.40, bx0: 0.44, bx1: 0.65 },
+        { x0: 0.42, x1: 0.56, bx0: 0.64, bx1: 0.84 },
+      ];
+      for (const sh of shafts) {
+        const rg = ctx.createLinearGradient(ox + drawW * sh.x0, oy + drawH * 0.14, ox + drawW * sh.bx1, oy + drawH * 0.86);
+        rg.addColorStop(0, `rgba(255, 232, 168, ${rayPulse * 1.65})`);
+        rg.addColorStop(0.55, `rgba(255, 214, 140, ${rayPulse * 0.65})`);
+        rg.addColorStop(1, 'rgba(255, 200, 120, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(ox + drawW * sh.x0, oy + drawH * 0.15);
+        ctx.lineTo(ox + drawW * sh.x1, oy + drawH * 0.15);
+        ctx.lineTo(ox + drawW * sh.bx1, oy + drawH * 0.86);
+        ctx.lineTo(ox + drawW * sh.bx0, oy + drawH * 0.86);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (arena.id === 'mekong_mangrove_boat_stage') {
+      // Miền Tây Sông Nước: gentle shimmering mangrove river ripples (strictly above boat deck!) + distant gliding white egrets
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const riverBands = [
+        { rx: 0.36, ry: 0.56, rw: 0.12, phase: 0.0 },
+        { rx: 0.50, ry: 0.60, rw: 0.18, phase: 1.7 },
+        { rx: 0.62, ry: 0.64, rw: 0.16, phase: 3.1 },
+        { rx: 0.42, ry: 0.66, rw: 0.14, phase: 4.5 },
+      ];
+      for (const rb of riverBands) {
+        const shimmer = 0.11 + 0.08 * Math.sin(globalTime * 2.2 + rb.phase);
+        const shiftX = Math.sin(globalTime * 1.4 + rb.phase) * 10;
+        ctx.fillStyle = `rgba(255, 240, 185, ${shimmer})`;
+        ctx.beginPath();
+        ctx.ellipse(ox + drawW * rb.rx + shiftX, oy + drawH * rb.ry, drawW * rb.rw * 0.5, 2.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Gliding white egrets in distant golden Mekong sky (below top HP bars)
+      ctx.save();
+      const egrets = [
+        { rx0: 0.15, ry0: 0.175, speed: 0.022, scale: 0.86, phase: 0.0 },
+        { rx0: 0.22, ry0: 0.195, speed: 0.022, scale: 0.72, phase: 1.5 },
+        { rx0: 0.55, ry0: 0.165, speed: 0.018, scale: 0.68, phase: 2.8 },
+      ];
+      for (const eg of egrets) {
+        const u = (globalTime * eg.speed + eg.rx0) % 1;
+        const ex = ox + drawW * (0.12 + u * 0.78);
+        const ey = oy + drawH * (eg.ry0 + Math.sin(globalTime * 1.2 + eg.phase) * 0.012);
+        const edgeAlpha = Math.min(1, u * 6, (1 - u) * 6) * 0.88;
+        const wing = Math.sin(globalTime * 5.2 + eg.phase) * 7 * eg.scale;
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.globalAlpha = Math.max(0, edgeAlpha);
+        ctx.strokeStyle = '#fffaf0';
+        ctx.lineWidth = 2.0 * eg.scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-12 * eg.scale, -wing);
+        ctx.quadraticCurveTo(-4 * eg.scale, -wing * 0.5 - 2, 0, 0);
+        ctx.quadraticCurveTo(4 * eg.scale, -wing * 0.5 - 2, 12 * eg.scale, -wing);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
     }
     ctx.restore();
 
@@ -911,30 +1060,222 @@ export class ArenaRenderer {
     groundY: number,
     globalTime: number
   ): void {
-    // 1. Active Projectiles / Energy Waves
+    // 1. Active Projectiles / Energy Waves (with custom themed Batch 5 Vietnamese VFX!)
     for (const pr of projectiles) {
       const sx = worldToScreenX(pr.x);
       const sy = groundY - pr.y;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       const r = pr.radius * (pr.isCrit ? 1.25 : 1.0);
-      const grad = ctx.createRadialGradient(sx, sy, r * 0.15, sx, sy, r * 1.45);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.35, pr.color);
-      grad.addColorStop(0.75, withAlpha(pr.accentColor, 0.65));
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r * 1.45, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Crescent energy wave arc
       const dir = pr.vx >= 0 ? 1 : -1;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = pr.tier === 'tier2' ? 7 : 4.5;
-      ctx.beginPath();
-      ctx.arc(sx - dir * r * 0.25, sy, r * 0.9, dir > 0 ? -1.1 : Math.PI - 1.1, dir > 0 ? 1.1 : Math.PI + 1.1);
-      ctx.stroke();
+
+      if (pr.style === 'boulder_earth') {
+        // Sơn Tinh: Spinning Jagged Mountain Boulder (T1) / Tectonic Meteor Slab (T2 Dời Non Lấp Bể)
+        ctx.save();
+        ctx.translate(sx, sy - (pr.tier === 'tier2' ? 18 : 0));
+        ctx.rotate(globalTime * 7.5 * dir);
+        const br = pr.tier === 'tier2' ? r * 1.18 : r * 0.92;
+        ctx.fillStyle = '#6c5a46';
+        ctx.strokeStyle = '#241a12';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          const rad = br * (k % 2 === 0 ? 1.0 : 0.78);
+          if (k === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Glowing golden-amber tectonic cracks
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-br * 0.55, -br * 0.15);
+        ctx.lineTo(0, br * 0.12);
+        ctx.lineTo(br * 0.52, -br * 0.25);
+        ctx.moveTo(0, br * 0.12);
+        ctx.lineTo(br * 0.15, br * 0.58);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pr.style === 'melinh_banner') {
+        // Hai Bà Trưng: Blazing Crimson-Gold Đông Sơn Sunburst & Lạc Wave Crest
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(sx, sy, r * 0.12, sx, sy, r * 1.45);
+        grad.addColorStop(0, '#fff7c2');
+        grad.addColorStop(0.45, '#ff8f26');
+        grad.addColorStop(0.8, 'rgba(204, 34, 34, 0.55)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        // Rotating Đông Sơn bronze drum solar ring
+        ctx.translate(sx, sy);
+        ctx.rotate(globalTime * 5 * dir);
+        ctx.strokeStyle = '#ffe57a';
+        ctx.lineWidth = pr.tier === 'tier2' ? 4.5 : 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let ray = 0; ray < 8; ray++) {
+          const a = (ray / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42);
+          ctx.lineTo(Math.cos(a) * r * 0.96, Math.sin(a) * r * 0.96);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pr.style === 'office_files') {
+        // Nữ Văn Phòng: Swirling A4 Papers & Sticky Notes + Giant Red "REJECTED" Seal on Ulti T2!
+        ctx.save();
+        const sheetCount = pr.tier === 'tier2' ? 9 : 6;
+        for (let k = 0; k < sheetCount; k++) {
+          const ang = globalTime * 9 + k * 1.05;
+          const ox = Math.cos(ang) * r * 0.75;
+          const oy = Math.sin(ang * 1.3) * r * 0.55;
+          ctx.save();
+          ctx.translate(sx + ox, sy + oy);
+          ctx.rotate(ang);
+          ctx.fillStyle = k % 3 === 0 ? '#fff08a' : '#f7f9fc';
+          ctx.strokeStyle = '#5c6a80';
+          ctx.lineWidth = 1.4;
+          const pw = k % 3 === 0 ? 18 : 26;
+          const ph = k % 3 === 0 ? 18 : 34;
+          ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+          ctx.strokeRect(-pw * 0.5, -ph * 0.5, pw, ph);
+          ctx.restore();
+        }
+        if (pr.tier === 'tier2') {
+          ctx.translate(sx, sy);
+          ctx.rotate(-0.18);
+          ctx.fillStyle = 'rgba(255, 250, 245, 0.94)';
+          ctx.strokeStyle = '#e02436';
+          ctx.lineWidth = 4;
+          ctx.fillRect(-62, -24, 124, 48);
+          ctx.strokeRect(-62, -24, 124, 48);
+          ctx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = '#e02436';
+          ctx.textAlign = 'center';
+          ctx.fillText('REJECTED', 0, 7);
+        }
+        ctx.restore();
+      } else if (pr.style === 'mech_keyboard') {
+        // Nam IT: Neon RGB Flying Keycaps (ESC, CTRL, ALT, DEL, ENTER) + brief BSOD Glitch Overlay on Ulti T2!
+        ctx.save();
+        const labels = ['ESC', 'CTRL', 'ALT', 'DEL', 'ENT', 'F5'];
+        const colors = ['#38e8ff', '#ff4fd8', '#7cff5c', '#ffd166', '#66a3ff', '#ff5964'];
+        const count = pr.tier === 'tier2' ? 6 : 5;
+        for (let k = 0; k < count; k++) {
+          const ang = globalTime * 8 + k * 1.1;
+          const kx = sx + Math.cos(ang) * r * 0.72;
+          const ky = sy + Math.sin(ang * 1.2) * r * 0.52;
+          ctx.save();
+          ctx.translate(kx, ky);
+          ctx.rotate(Math.sin(ang) * 0.45);
+          ctx.fillStyle = '#181e2c';
+          ctx.strokeStyle = colors[k % colors.length];
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(-18, -14, 36, 28);
+          ctx.strokeRect(-18, -14, 36, 28);
+          ctx.font = '900 10px ui-monospace, monospace';
+          ctx.fillStyle = colors[k % colors.length];
+          ctx.textAlign = 'center';
+          ctx.fillText(labels[k % labels.length], 0, 4);
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (pr.style === 'fruit_basket') {
+        // Cô Gái Miền Tây: Rainbow Tropical Fruit Volley (T1) / Giant Spiked Durian Drop + Target Ring (T2)!
+        ctx.save();
+        if (pr.tier === 'tier2') {
+          // Ground warning target ring under incoming giant durian
+          ctx.strokeStyle = 'rgba(185, 255, 76, 0.82)';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(sx, groundY - 4, r * 0.95, 16, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Giant spiked glowing Sầu Riêng!
+          ctx.translate(sx, sy - 24);
+          ctx.rotate(globalTime * 6 * dir);
+          const dr = r * 0.88;
+          ctx.fillStyle = '#99b83c';
+          ctx.strokeStyle = '#3c4a12';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          const spikes = 16;
+          for (let s = 0; s < spikes * 2; s++) {
+            const a = (s / (spikes * 2)) * Math.PI * 2;
+            const rad = s % 2 === 0 ? dr * 1.12 : dr * 0.84;
+            if (s === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Colorful spinning Mekong fruits (Cam, Dừa, Mãng Cầu, Mít)
+          const fruitColors = ['#ff8c1a', '#4fa83b', '#b8db4b', '#ffd23f'];
+          for (let k = 0; k < 4; k++) {
+            const ang = globalTime * 8 + k * 1.57;
+            const fx = sx + Math.cos(ang) * r * 0.68;
+            const fy = sy + Math.sin(ang) * r * 0.48;
+            ctx.fillStyle = fruitColors[k];
+            ctx.strokeStyle = '#243012';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 13 + (k % 2) * 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(sx, sy, r * 0.15, sx, sy, r * 1.45);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.35, pr.color);
+        grad.addColorStop(0.75, withAlpha(pr.accentColor, 0.65));
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crescent energy wave arc
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = pr.tier === 'tier2' ? 7 : 4.5;
+        ctx.beginPath();
+        ctx.arc(sx - dir * r * 0.25, sy, r * 0.9, dir > 0 ? -1.1 : Math.PI - 1.1, dir > 0 ? 1.1 : Math.PI + 1.1);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 1b. Non-blocking brief BSOD Glitch Overlay flash (~0.55s) during Nam IT's Ulti Cut-In!
+    if (
+      cutIn &&
+      cutIn.active &&
+      cutIn.tier === 'tier2' &&
+      cutIn.character.character_id === 'it_guy' &&
+      cutIn.duration - cutIn.timer < 0.62
+    ) {
+      const elapsed = cutIn.duration - cutIn.timer;
+      const alpha = Math.max(0, (1 - elapsed / 0.62) * 0.44);
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 102, 214, ${alpha})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 1.85})`;
+      ctx.font = '700 44px ui-monospace, Menlo, Consolas, monospace';
+      ctx.fillText(':(', 92, 210);
+      ctx.font = '700 18px ui-monospace, Menlo, Consolas, monospace';
+      ctx.fillText('CRITICAL_MATH_OVERFLOW • STOP CODE: BSOD_ULTI_0xDEAD', 92, 252);
+      // Scanline glitch strips
+      ctx.fillStyle = `rgba(56, 232, 255, ${alpha * 0.9})`;
+      const stripY = ((globalTime * 420) % (height - 40)) + 20;
+      ctx.fillRect(0, stripY, width, 6);
       ctx.restore();
     }
 
@@ -995,7 +1336,12 @@ export class ArenaRenderer {
       ctx.rotate(p.rot);
       ctx.globalAlpha = p.alpha;
       ctx.fillStyle = p.color;
-      if ((arena.particleType === 'sand_leaves' || arena.particleType === 'forest_fireflies') && p.size > 5) {
+      if (
+        (arena.particleType === 'sand_leaves' ||
+          arena.particleType === 'forest_fireflies' ||
+          arena.particleType === 'mekong_river') &&
+        p.size > 5
+      ) {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * 1.4, p.size * 0.55, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1004,11 +1350,16 @@ export class ArenaRenderer {
         arena.particleType === 'forest_fireflies' ||
         arena.particleType === 'castle_fireworks' ||
         arena.particleType === 'alley_birds' ||
-        arena.particleType === 'yacht_dolphins'
+        arena.particleType === 'yacht_dolphins' ||
+        arena.particleType === 'co_loa_braziers' ||
+        arena.particleType === 'office_sunbeams' ||
+        arena.particleType === 'mekong_river'
       ) {
         ctx.globalCompositeOperation = 'lighter';
         const pulse =
-          arena.particleType === 'forest_fireflies' || arena.particleType === 'yacht_dolphins'
+          arena.particleType === 'forest_fireflies' ||
+          arena.particleType === 'yacht_dolphins' ||
+          arena.particleType === 'co_loa_braziers'
             ? 0.55 + 0.45 * Math.sin(globalTime * 4.5 + p.rot * 3)
             : 1;
         ctx.globalAlpha = p.alpha * pulse;

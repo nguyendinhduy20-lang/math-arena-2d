@@ -514,7 +514,7 @@ export class SkeletalRenderer {
     const charW = charH * aspect;
 
     const drawX = screenX + pose.rootOffsetX * fighter.facing;
-    const drawY = groundY - fighter.y + pose.rootOffsetY;
+    const drawY = groundY + (fighter.config.groundOffsetY ?? 0) - fighter.y + pose.rootOffsetY;
 
     // Smooth horizontal body-turn interpolation for quadruped pet fighters (Char_35–Char_38)
     let renderFacing: number = fighter.facing;
@@ -567,11 +567,12 @@ export class SkeletalRenderer {
 
     // 1. Dynamic Ground Contact Shadow
     const airFactor = Math.max(0.35, 1 - fighter.y / 380);
-    const shadowHalfW = (fighter.config.isQuadruped ? 82 : 62) * airFactor;
+    const shadowHalfW =
+      (fighter.config.isMounted ? 116 : fighter.config.isQuadruped ? 82 : 62) * airFactor;
     ctx.save();
     ctx.fillStyle = 'rgba(10, 8, 6, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(screenX, groundY + 4, shadowHalfW, 14 * airFactor, 0, 0, Math.PI * 2);
+    ctx.ellipse(screenX, groundY + 4, shadowHalfW, (fighter.config.isMounted ? 17 : 14) * airFactor, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -795,6 +796,12 @@ export class SkeletalRenderer {
     const f = fighter.facing;
     switch (slot) {
       case 'handR':
+        if (fighter.config.isMounted) {
+          return {
+            x: drawX + f * (charW * 0.06 + pose.weaponThrust * 0.85),
+            y: drawY - charH * 0.79 + Math.sin(pose.weaponSwingAngle) * 14,
+          };
+        }
         return {
           x: drawX + f * (charW * 0.27 + pose.weaponThrust * 0.85),
           y: drawY - charH * 0.46 + Math.sin(pose.weaponSwingAngle) * 18,
@@ -1077,8 +1084,9 @@ export class SkeletalRenderer {
       (activeCombat || (!isPolearmPaintedInSheet && (anchor.slot === 'mouth' || anchor.slot === 'handR')))
     ) {
       // Draw the REAL extracted high-resolution 2D weapon PNG!
-      // All weapon PNGs are normalized with tip at TOP (y=0) and butt at BOTTOM (y=H).
-      // Rotating +90° maps TOP (tip) -> +X axis, and BOTTOM (butt) -> -X axis!
+      // Elongated weapons are normalized tip-UP (rotated +90° to align tip along +X);
+      // compact upright props (boulder, fruit basket) stay upright for natural hand presentation!
+      const isCompactUprightProp = style === 'boulder_earth' || style === 'fruit_basket';
       const drawLen = len * (activeCombat ? 1.18 : 0.98);
       const drawWidth = Math.max(14, drawLen * (weaponImg.naturalWidth / weaponImg.naturalHeight));
       const pivotFromTip = drawLen * (1 - gripRatio);
@@ -1090,8 +1098,12 @@ export class SkeletalRenderer {
       } else {
         ctx.globalAlpha = 0.94;
       }
-      ctx.rotate(Math.PI * 0.5);
-      ctx.drawImage(weaponImg, -drawWidth * 0.5, -pivotFromTip, drawWidth, drawLen);
+      if (isCompactUprightProp) {
+        ctx.drawImage(weaponImg, -drawWidth * 0.35, -drawLen * 0.58, drawWidth, drawLen);
+      } else {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.drawImage(weaponImg, -drawWidth * 0.5, -pivotFromTip, drawWidth, drawLen);
+      }
       ctx.restore();
     } else {
       // Stylized vector 2D weapon silhouette fallback for characters without dedicated weapon sheets
@@ -1447,6 +1459,47 @@ export class SkeletalRenderer {
       ctx.moveTo(4, -10);
       ctx.lineTo(len * 0.95, 0);
       ctx.lineTo(4, 10);
+      ctx.stroke();
+    } else if (anchor.auraEffect === 'cyber') {
+      // Nam IT Mechanical Keyboard RGB LED Neon Sparks
+      const rgbColors = ['#38e8ff', '#ff4fd8', '#7cff5c'];
+      for (let b = 0; b < 3; b++) {
+        ctx.strokeStyle = withAlpha(rgbColors[b], active ? 0.88 : 0.45);
+        ctx.lineWidth = active ? 3.0 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(4, (b - 1) * 8);
+        for (let k = 1; k <= 4; k++) {
+          const lx = (k / 4) * len;
+          const ly = (b - 1) * 8 + Math.sin(t * 36 + k * 3.8 + b * 2.1) * 9;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+    } else if (anchor.auraEffect === 'earth' || anchor.auraEffect === 'melinh') {
+      // Sơn Tinh Golden Tectonic Cracks / Hai Bà Trưng Crimson-Gold Mê Linh Aura
+      ctx.strokeStyle = withAlpha(anchor.colorAccent, active ? 0.9 : 0.48);
+      ctx.lineWidth = active ? 8.5 : 4.2;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(len * 1.06, 0);
+      ctx.stroke();
+      if (active) {
+        for (let i = 0; i < 4; i++) {
+          const px = len * (0.25 + i * 0.22);
+          const py = Math.sin(t * 22 + i * 2.4) * 14;
+          ctx.fillStyle = withAlpha(i % 2 === 0 ? '#ffe57f' : anchor.colorPrimary, 0.85);
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (anchor.auraEffect === 'office' || anchor.auraEffect === 'orchard') {
+      // Office Lady Crimson Deadline Slash / Mekong Girl Lime-Gold Orchard Gleam
+      ctx.strokeStyle = withAlpha(anchor.colorAccent, active ? 0.82 : 0.38);
+      ctx.lineWidth = active ? 6.5 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(len * 1.02, 0);
       ctx.stroke();
     } else if (anchor.auraEffect === 'haki' || anchor.auraEffect === 'amaterasu' || anchor.auraEffect === 'shadow') {
       // Haki black-crimson/purple edge aura + lightning sparks

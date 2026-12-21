@@ -1,0 +1,137 @@
+[
+  {
+    "track_id": "bgm_menu_lobby",
+    "title": "Hành Lang Tĩnh Lặng",
+    "category": "menu",
+    "stage_id": null,
+    "file_path": "./assets/audio/hanh_lang_tinh_lang.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.25
+  },
+  {
+    "track_id": "bgm_battle_sunny",
+    "title": "Ra Khơi Hào Khí",
+    "category": "battle",
+    "stage_id": "thousand_sunny_deck",
+    "file_path": "./assets/audio/ra_khoi_hao_khi.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_chunin",
+    "title": "Ý Chí Nhẫn Giả",
+    "category": "battle",
+    "stage_id": "chunin_exams_arena",
+    "file_path": "./assets/audio/y_chi_nhan_gia.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_three_kingdoms",
+    "title": "Hùng Ca Cổ Thành",
+    "category": "battle",
+    "stage_id": "three_kingdoms_courtyard",
+    "file_path": "./assets/audio/hung_ca_co_thanh.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_cosmic",
+    "title": "Lunar Vanguard",
+    "category": "battle",
+    "stage_id": "cosmic_moon_arena",
+    "file_path": "./assets/audio/lunar_vanguard.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_forest",
+    "title": "Sylvan Clash",
+    "category": "battle",
+    "stage_id": "enchanted_forest_glade",
+    "file_path": "./assets/audio/sylvan_clash.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_castle",
+    "title": "Royal Fireworks",
+    "category": "battle",
+    "stage_id": "royal_castle_plaza",
+    "file_path": "./assets/audio/royal_fireworks.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_alley",
+    "title": "Alley Clash",
+    "category": "battle",
+    "stage_id": "vietnam_alley_street",
+    "file_path": "./assets/audio/alley_clash.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_saigon_yacht",
+    "title": "Neon Horizon",
+    "category": "battle",
+    "stage_id": "saigon_yacht_deck",
+    "file_path": "./assets/audio/neon_horizon.mp3",
+    "base_gain": 0.48,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_co_loa_citadel",
+    "title": "Hào Khí Cổ Loa",
+    "category": "battle",
+    "stage_id": "co_loa_citadel_stage",
+    "style": "Ancient Vietnamese Orchestral-Rock",
+    "mood": [
+      "hào hùng",
+      "cổ đại",
+      "bi tráng"
+    ],
+    "bpm": 132,
+    "file_path": "./assets/audio/bgm_battle_co_loa_citadel.mp3",
+    "loop_start_sec": 3.6,
+    "loop_end_sec": 122.0,
+    "base_gain": 0.65,
+    "math_break_duck_gain": 0.34
+  },
+  {
+    "track_id": "bgm_battle_office_deadline",
+    "title": "Chạy Deadline Chiều Muộn",
+    "category": "battle",
+    "stage_id": "modern_office_stage",
+    "style": "Funk Jazz Fusion / Electro-Swing",
+    "mood": [
+      "dồn dập",
+      "hài hước",
+      "sôi động"
+    ],
+    "bpm": 128,
+    "file_path": "./assets/audio/bgm_battle_office_deadline.mp3",
+    "loop_start_sec": 3.0,
+    "loop_end_sec": 116.5,
+    "base_gain": 0.62,
+    "math_break_duck_gain": 0.32
+  },
+  {
+    "track_id": "bgm_battle_mekong_mangrove",
+    "title": "Nhịp Chèo Rừng Đước",
+    "category": "battle",
+    "stage_id": "mekong_mangrove_boat_stage",
+    "style": "Southern Vietnamese Folk-Rock",
+    "mood": [
+      "phóng khoáng",
+      "hào sảng",
+      "vui tươi"
+    ],
+    "bpm": 122,
+    "file_path": "./assets/audio/bgm_battle_mekong_mangrove.mp3",
+    "loop_start_sec": 3.2,
+    "loop_end_sec": 118.0,
+    "base_gain": 0.62,
+    "math_break_duck_gain": 0.34
+  }
+]

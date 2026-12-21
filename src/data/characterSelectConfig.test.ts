@@ -79,7 +79,10 @@ describe('Tekken 8 AAA Character Select Config (15x3 Split-Wing Grid)', () => {
     }
   });
 
-  it('applies dedicated elevated framing metadata to all 4 quadruped pet fighters', () => {
+  it('applies dedicated elevated framing metadata to all 4 quadruped pet fighters and all 5 Vietnamese legends', () => {
+    expect(CHARACTER_SELECT_CONFIG).toHaveLength(43);
+    expect(COMING_SOON_SLOTS).toHaveLength(0);
+
     const petIds = ['PET_GINGER_CAT', 'PET_BRITISH_CAT', 'PET_NATIVE_DOG', 'PET_SHIBA_INU'];
     for (const id of petIds) {
       const cfg = CHARACTER_SELECT_MAP[id];
@@ -88,5 +91,15 @@ describe('Tekken 8 AAA Character Select Config (15x3 Split-Wing Grid)', () => {
       expect(cfg.assets.showcase_offset_y).toBeLessThan(0);
       expect(cfg.assets.portrait_crop_pos).not.toBe('50% 18%');
     }
+
+    const vnIds = ['son_tinh', 'hai_ba_trung', 'office_lady', 'it_guy', 'mekong_girl'];
+    for (const id of vnIds) {
+      const cfg = CHARACTER_SELECT_MAP[id];
+      expect(cfg, `Missing VN config for ${id}`).toBeDefined();
+      expect(cfg.category).toBe('guest_characters');
+      expect(cfg.grid_slot.wing).toBe('right');
+      expect(cfg.grid_slot.col).toBeGreaterThanOrEqual(14);
+    }
+    expect(CHARACTER_SELECT_MAP['hai_ba_trung'].assets.showcase_offset_y).toBeLessThan(0);
   });
 });

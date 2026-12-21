@@ -3424,8 +3424,8 @@ body {
 .t8-stage-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(2, 134px);
-  gap: 10px;
+  grid-auto-rows: 118px;
+  gap: 9px;
 }
 
 .t8-stage-card {

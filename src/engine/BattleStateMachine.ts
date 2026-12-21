@@ -1059,12 +1059,22 @@ export class BattleStateMachine {
       const punishMult = isPunishHit ? PUNISH_BONUS_MULT : 1.0;
       const mathMult = attacker.pendingLightMult; // 1.25 on FAST_CORRECT, 1.0 on NORMAL_CORRECT
 
+      const sonTinhArmorMult =
+        defender.config.character_id === 'son_tinh' &&
+        (defender.animState === 'CHARGE' ||
+          defender.animState === 'LIGHT_COMBO' ||
+          defender.animState === 'SKILL_T1' ||
+          defender.animState === 'ULTI_T2')
+          ? 0.86
+          : 1.0;
+
       const rawDamage =
         attacker.config.stats.lightDmg *
         comboMult *
         mathMult *
         attacker.config.stats.damageMult *
         (2 - defender.config.stats.defense) *
+        sonTinhArmorMult *
         punishMult;
 
       if (defender.guarding && !isPunishHit) {
@@ -1080,7 +1090,19 @@ export class BattleStateMachine {
           attacker.staggerTimer = 0.55;
           attacker.vx = -attacker.facing * 200;
           this.hitStopFrames = 4;
-          this.spawnFloatingText(defender.x, 195, 'PHẢN ĐÒN!', '+10 SP', '#ffe066', 1.05);
+          const counterLabel =
+            defender.config.character_id === 'son_tinh'
+              ? 'VÁCH CHẮN SÓNG!'
+              : defender.config.character_id === 'hai_ba_trung'
+              ? 'THIẾT TƯỢNG HỘ GIÁ!'
+              : defender.config.character_id === 'office_lady'
+              ? 'TỪ CHỐI TĂNG CA!'
+              : defender.config.character_id === 'it_guy'
+              ? 'TƯỜNG LỬA PHẢN KÍCH!'
+              : defender.config.character_id === 'mekong_girl'
+              ? 'NÓN LÁ HẤT ĐÒN!'
+              : 'PHẢN ĐÒN!';
+          this.spawnFloatingText(defender.x, 195, counterLabel, '+10 SP', '#ffe066', 1.05);
           this.callbacks.onSound?.('counter');
         } else {
           this.hitStopFrames = 2;
@@ -1091,27 +1113,37 @@ export class BattleStateMachine {
       } else {
         const dmg = Math.round(rawDamage);
         defender.hp = Math.max(0, defender.hp - dmg);
-        attacker.sp = Math.min(MAX_SP, attacker.sp + LIGHT_HIT_SP_GAIN);
+        const bonusSp = attacker.config.character_id === 'hai_ba_trung' ? 2 : 0;
+        attacker.sp = Math.min(MAX_SP, attacker.sp + LIGHT_HIT_SP_GAIN + bonusSp);
         attacker.totalDamageDealt += dmg;
+
+        if (attacker.config.character_id === 'it_guy' && attacker.pendingLightIsCrit && attacker.mathBreakCooldown > 0) {
+          attacker.mathBreakCooldown = Math.max(0, attacker.mathBreakCooldown - 1.5);
+        }
 
         defender.hitFlashTimer = 0.26;
         const isFinisher = attacker.comboStep === 2 || attacker.pendingLightIsCrit;
+        const hasSuperArmor =
+          defender.config.character_id === 'hai_ba_trung' &&
+          (defender.animState === 'SKILL_T1' || defender.animState === 'DASH');
 
-        if (attacker.comboStep === 2) {
-          defender.animState = 'KNOCKBACK';
-          defender.animTime = 0;
-          defender.vx = attacker.facing * 350;
-          defender.vy = 310;
-          defender.staggerTimer = 0.68;
-          this.hitStopFrames = 4;
-          this.cameraShake = 11;
-        } else {
-          defender.animState = 'HIT_STAGGER';
-          defender.animTime = 0;
-          defender.vx = attacker.facing * (attacker.pendingLightIsCrit ? 200 : 140);
-          defender.staggerTimer = 0.45;
-          this.hitStopFrames = attacker.pendingLightIsCrit ? 4 : 3;
-          this.cameraShake = attacker.pendingLightIsCrit ? 8 : 5;
+        if (!hasSuperArmor) {
+          if (attacker.comboStep === 2) {
+            defender.animState = 'KNOCKBACK';
+            defender.animTime = 0;
+            defender.vx = attacker.facing * 350;
+            defender.vy = 310;
+            defender.staggerTimer = 0.68;
+            this.hitStopFrames = 4;
+            this.cameraShake = 11;
+          } else {
+            defender.animState = 'HIT_STAGGER';
+            defender.animTime = 0;
+            defender.vx = attacker.facing * (attacker.pendingLightIsCrit ? 200 : 140);
+            defender.staggerTimer = 0.45;
+            this.hitStopFrames = attacker.pendingLightIsCrit ? 4 : 3;
+            this.cameraShake = attacker.pendingLightIsCrit ? 8 : 5;
+          }
         }
 
         const sub = isPunishHit
@@ -1158,6 +1190,17 @@ export class BattleStateMachine {
         target.vy = pr.isCrit ? 430 : 290;
         target.staggerTimer = pr.tier === 'tier2' ? 1.15 : pr.isCrit ? 0.92 : 0.78;
 
+        // Batch 5 Signature Passives on Skill Hit
+        if (owner.config.character_id === 'mekong_girl' && owner.hp > 0 && owner.hp < owner.maxHp) {
+          const heal = pr.tier === 'tier2' ? 45 : 30;
+          owner.hp = Math.min(owner.maxHp, owner.hp + heal);
+          this.spawnFloatingText(owner.x, 225, `+${heal} HP`, 'LỘC MIỆT VƯỜN', '#6bff95', 0.92);
+        } else if (owner.config.character_id === 'it_guy' && pr.isCrit && owner.mathBreakCooldown > 0) {
+          owner.mathBreakCooldown = Math.max(0, owner.mathBreakCooldown - 2.0);
+        } else if (owner.config.character_id === 'hai_ba_trung') {
+          owner.sp = Math.min(MAX_SP, owner.sp + 4);
+        }
+
         this.hitStopFrames = pr.isCrit || pr.tier === 'tier2' ? 5 : 4;
         this.cameraShake = pr.tier === 'tier2' ? 22 : pr.isCrit ? 16 : 11;
 
@@ -1199,9 +1242,14 @@ export class BattleStateMachine {
           f.animTime = 0;
         }
       }
-      if (f.attackCooldown > 0) f.attackCooldown = Math.max(0, f.attackCooldown - dt);
+      // Office Lady Passive (Áp Lực Deadline): faster cooldown tempo when HP < 50% or late in round
+      const cdRate =
+        f.config.character_id === 'office_lady' && (f.hp < f.maxHp * 0.5 || this.roundTimerSec < 35)
+          ? 1.22
+          : 1.0;
+      if (f.attackCooldown > 0) f.attackCooldown = Math.max(0, f.attackCooldown - dt * cdRate);
       if (f.comboWindowTimer > 0) f.comboWindowTimer = Math.max(0, f.comboWindowTimer - dt);
-      if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
+      if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt * cdRate);
       if (f.hitFlashTimer > 0) f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
       if (f.invulnTimer > 0) f.invulnTimer = Math.max(0, f.invulnTimer - dt);
 

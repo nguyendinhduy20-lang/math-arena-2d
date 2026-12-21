@@ -10,11 +10,11 @@ import {
   getCharacterSpriteUrl,
 } from './roster';
 
-describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () => {
-  it('preserves all 20 core + 14 earlier bonus fighters and adds 4 quadruped pet fighters cleanly', () => {
+describe('Roster Integrity (38 existing + 5 Vietnamese legends = 43 fighters)', () => {
+  it('preserves all 20 core + 18 earlier bonus fighters and adds 5 Vietnamese fighters with weapons cleanly', () => {
     expect(CORE_ROSTER).toHaveLength(20);
-    expect(BONUS_ROSTER).toHaveLength(18);
-    expect(ROSTER).toHaveLength(38);
+    expect(BONUS_ROSTER).toHaveLength(23);
+    expect(ROSTER).toHaveLength(43);
 
     const ids = new Set<string>();
     const folders = new Set<string>();
@@ -33,7 +33,7 @@ describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () =
       expect(c.skills.t2Name.length).toBeGreaterThan(0);
     }
 
-    // Verify all 8 Batch 3 + 4 Batch 4 quadruped characters exist with exact expected IDs
+    // Verify all Batch 3, Batch 4 quadruped, and Batch 5 Vietnamese characters exist with exact expected IDs
     const expectedExpansionIds = [
       'ORIG_DRAKE',
       'ORIG_FREYA',
@@ -47,31 +47,44 @@ describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () =
       'PET_BRITISH_CAT',
       'PET_NATIVE_DOG',
       'PET_SHIBA_INU',
+      'son_tinh',
+      'hai_ba_trung',
+      'office_lady',
+      'it_guy',
+      'mekong_girl',
     ];
     for (const id of expectedExpansionIds) {
       expect(ROSTER_MAP[id], `Missing expansion character: ${id}`).toBeDefined();
     }
 
-    // Quadruped flag strictly enabled for the 4 new pet fighters only
+    // Quadruped flag strictly enabled for the 4 pet fighters; isMounted strictly for Hai Bà Trưng
     for (const petId of ['PET_GINGER_CAT', 'PET_BRITISH_CAT', 'PET_NATIVE_DOG', 'PET_SHIBA_INU']) {
       expect(ROSTER_MAP[petId].isQuadruped).toBe(true);
     }
+    expect(ROSTER_MAP['hai_ba_trung'].isMounted).toBe(true);
     expect(ROSTER_MAP['OP_ZORO'].isQuadruped).toBeFalsy();
+
+    // Every Batch 5 Vietnamese fighter has a real bundled WebP weapon sprite!
+    for (const vnId of ['son_tinh', 'hai_ba_trung', 'office_lady', 'it_guy', 'mekong_girl']) {
+      const sp = ROSTER_MAP[vnId].anchors[0]?.spritePath;
+      expect(sp, `Missing weapon spritePath for ${vnId}`).toBeTruthy();
+    }
   });
 
-  it('runs a live BattleStateMachine simulation between expansion and pet fighters without errors', () => {
-    const pairs: Array<[string, string]> = [
-      ['DBZ_GOKU_UI', 'PKM_PIKACHU'],
-      ['ORIG_DRAKE', 'ORIG_FREYA'],
-      ['PET_GINGER_CAT', 'PET_BRITISH_CAT'],
-      ['PET_NATIVE_DOG', 'PET_SHIBA_INU'],
+  it('runs a live BattleStateMachine simulation between expansion, pet, and Vietnamese fighters without errors', () => {
+    const pairs: Array<[string, string, 'vietnam_alley_street' | 'co_loa_citadel_stage' | 'modern_office_stage' | 'mekong_mangrove_boat_stage']> = [
+      ['DBZ_GOKU_UI', 'PKM_PIKACHU', 'vietnam_alley_street'],
+      ['PET_GINGER_CAT', 'PET_SHIBA_INU', 'vietnam_alley_street'],
+      ['son_tinh', 'hai_ba_trung', 'co_loa_citadel_stage'],
+      ['office_lady', 'it_guy', 'modern_office_stage'],
+      ['mekong_girl', 'son_tinh', 'mekong_mangrove_boat_stage'],
     ];
 
-    for (const [p1, p2] of pairs) {
+    for (const [p1, p2, aid] of pairs) {
       const bm = new BattleStateMachine({
         p1CharId: p1,
         p2CharId: p2,
-        arenaId: 'vietnam_alley_street',
+        arenaId: aid,
         mode: 'VS_AI',
         difficulty: 'NORMAL',
         roundsToWin: 2,
@@ -93,9 +106,9 @@ describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () =
     }
   });
 
-  it('includes all 8 arenas (6 existing + Hẻm Khu Phố VN & Du Thuyền Q1) with valid bundled WebP backdrops and BGM tracks', async () => {
+  it('includes all 11 arenas (8 existing + Cổ Loa Thành, Văn Phòng Công Sở, Miền Tây Sông Nước) with valid bundled WebP backdrops and BGM tracks', async () => {
     const { ARENAS, ARENA_MAP } = await import('./arenas');
-    expect(ARENAS).toHaveLength(8);
+    expect(ARENAS).toHaveLength(11);
     for (const aid of [
       'thousand_sunny_deck',
       'chunin_exams_arena',
@@ -105,13 +118,16 @@ describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () =
       'royal_castle_plaza',
       'vietnam_alley_street',
       'saigon_yacht_deck',
+      'co_loa_citadel_stage',
+      'modern_office_stage',
+      'mekong_mangrove_boat_stage',
     ] as const) {
       const a = ARENA_MAP[aid];
       expect(a, `Missing arena ${aid}`).toBeDefined();
       expect(a.imagePath.startsWith('data:image/webp;base64,')).toBe(true);
       const bm = new BattleStateMachine({
-        p1CharId: 'PET_GINGER_CAT',
-        p2CharId: 'PET_SHIBA_INU',
+        p1CharId: 'son_tinh',
+        p2CharId: 'hai_ba_trung',
         arenaId: aid,
         mode: 'VS_AI',
         difficulty: 'NORMAL',
@@ -120,7 +136,8 @@ describe('Roster Integrity (34 existing + 4 quadruped pets = 38 fighters)', () =
       });
       expect(bm.arena.id).toBe(aid);
     }
-    expect(ARENA_MAP['vietnam_alley_street'].bgmTrack).toBe('alley');
-    expect(ARENA_MAP['saigon_yacht_deck'].bgmTrack).toBe('saigon_yacht');
+    expect(ARENA_MAP['co_loa_citadel_stage'].bgmTrack).toBe('co_loa_citadel');
+    expect(ARENA_MAP['modern_office_stage'].bgmTrack).toBe('office_deadline');
+    expect(ARENA_MAP['mekong_mangrove_boat_stage'].bgmTrack).toBe('mekong_mangrove');
   });
 });

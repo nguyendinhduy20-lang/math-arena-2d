@@ -355,7 +355,7 @@ export class AppController {
         </div>
 
         <div class="title-topbar">
-          <div class="offline-badge">🤖 AI TỰ CHIẾN • 🧠 GIẢI TOÁN QUYẾT ĐÒN • 🌐 ONLINE PvP &amp; OFFLINE • 38 TƯỚNG</div>
+          <div class="offline-badge">🤖 AI TỰ CHIẾN • 🧠 GIẢI TOÁN QUYẾT ĐÒN • 🌐 ONLINE PvP &amp; OFFLINE • 43 TƯỚNG • 11 SÂN</div>
           <div class="topbar-tools">
             <button id="btn-title-mute" class="btn-bronze">${this.audio.muted ? '🔇 TẮT TIẾNG' : '🔊 ÂM THANH'}</button>
             <button id="btn-title-fs" class="btn-bronze">${this.getFullscreenButtonLabel()}</button>

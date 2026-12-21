@@ -8,12 +8,19 @@ export type BgmTrackId =
   | 'castle'
   | 'alley'
   | 'saigon_yacht'
+  | 'co_loa_citadel'
+  | 'office_deadline'
+  | 'mekong_mangrove'
   | 'victory';
 export type RealBgmTrackId = Exclude<BgmTrackId, 'victory'>;
 
 export interface BgmTrackMeta {
   url: string;
   title: string;
+  loopStartSec?: number;
+  loopEndSec?: number;
+  baseGain?: number;
+  mathBreakDuckGain?: number;
 }
 
 /**
@@ -27,6 +34,9 @@ export interface BgmTrackMeta {
  * - `castle` (Quảng Trường Lâu Đài): Royal Fireworks
  * - `alley` (Hẻm Khu Phố Việt Nam): Alley Clash
  * - `saigon_yacht` (Boong Tàu Du Thuyền Quận 1): Neon Horizon
+ * - `co_loa_citadel` (Cổ Loa Thành): Hào Khí Cổ Loa
+ * - `office_deadline` (Văn Phòng Công Sở): Chạy Deadline Chiều Muộn
+ * - `mekong_mangrove` (Miền Tây Sông Nước): Nhịp Chèo Rừng Đước
  */
 export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
   menu: {
@@ -65,14 +75,38 @@ export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
     url: './assets/audio/neon_horizon.mp3',
     title: 'Neon Horizon',
   },
+  co_loa_citadel: {
+    url: './assets/audio/bgm_battle_co_loa_citadel.mp3',
+    title: 'Hào Khí Cổ Loa',
+    loopStartSec: 3.6,
+    loopEndSec: 122.0,
+    baseGain: 0.65,
+    mathBreakDuckGain: 0.34,
+  },
+  office_deadline: {
+    url: './assets/audio/bgm_battle_office_deadline.mp3',
+    title: 'Chạy Deadline Chiều Muộn',
+    loopStartSec: 3.0,
+    loopEndSec: 116.5,
+    baseGain: 0.62,
+    mathBreakDuckGain: 0.32,
+  },
+  mekong_mangrove: {
+    url: './assets/audio/bgm_battle_mekong_mangrove.mp3',
+    title: 'Nhịp Chèo Rừng Đước',
+    loopStartSec: 3.2,
+    loopEndSec: 118.0,
+    baseGain: 0.62,
+    mathBreakDuckGain: 0.34,
+  },
 };
 
 const FADE_TICK_MS = 25;
 
 /**
  * 100% Offline Audio Engine:
- * - High-bitrate studio MP3 BGM playback with smooth crossfade, Math-Break ducking,
- *   autoplay-policy retry on first user gesture, and mobile visibility pause/resume.
+ * - High-bitrate studio MP3 BGM playback with smooth crossfade, custom loop points,
+ *   Math-Break ducking, autoplay-policy retry on first user gesture, and mobile visibility pause/resume.
  * - Low-latency Web Audio Synthesizer for detailed fighting & math SFX.
  */
 export class AudioEngine {
@@ -113,19 +147,42 @@ export class AudioEngine {
 
   private getTargetBgmVolume(): number {
     if (this.muted) return 0;
-    return this.ducked ? this.bgmVolume * 0.34 : this.bgmVolume;
+    const meta = this.currentTrack ? BGM_TRACK_ASSETS[this.currentTrack] : undefined;
+    const base = meta?.baseGain ?? this.bgmVolume;
+    if (this.ducked) {
+      return meta?.mathBreakDuckGain !== undefined ? meta.mathBreakDuckGain : base * 0.34;
+    }
+    return base;
   }
 
   private getOrCreateAudio(track: RealBgmTrackId): HTMLAudioElement | null {
     if (typeof Audio === 'undefined') return null;
     let el = this.trackPool.get(track);
     if (!el) {
-      el = new Audio(BGM_TRACK_ASSETS[track].url);
+      const meta = BGM_TRACK_ASSETS[track];
+      el = new Audio(meta.url);
       el.loop = true;
       el.preload = 'auto';
       el.setAttribute('playsinline', 'true');
       el.volume = 0;
       el.muted = this.muted;
+      if (
+        typeof el.addEventListener === 'function' &&
+        meta.loopStartSec !== undefined &&
+        meta.loopEndSec !== undefined &&
+        meta.loopEndSec > meta.loopStartSec
+      ) {
+        const startSec = meta.loopStartSec;
+        const endSec = meta.loopEndSec;
+        el.addEventListener('timeupdate', () => {
+          const maxLoop = Number.isFinite(el!.duration) && el!.duration > startSec + 2
+            ? Math.min(endSec, el!.duration - 0.15)
+            : endSec;
+          if (el!.currentTime >= maxLoop) {
+            el!.currentTime = startSec;
+          }
+        });
+      }
       this.trackPool.set(track, el);
     }
     return el;

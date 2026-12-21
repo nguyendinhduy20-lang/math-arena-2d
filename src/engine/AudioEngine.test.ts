@@ -80,6 +80,18 @@ describe('AudioEngine (9 Mastered Google Drive BGM Tracks)', () => {
       url: './assets/audio/neon_horizon.mp3',
       title: 'Neon Horizon',
     });
+    expect(BGM_TRACK_ASSETS.co_loa_citadel).toMatchObject({
+      url: './assets/audio/bgm_battle_co_loa_citadel.mp3',
+      title: 'Hào Khí Cổ Loa',
+    });
+    expect(BGM_TRACK_ASSETS.office_deadline).toMatchObject({
+      url: './assets/audio/bgm_battle_office_deadline.mp3',
+      title: 'Chạy Deadline Chiều Muộn',
+    });
+    expect(BGM_TRACK_ASSETS.mekong_mangrove).toMatchObject({
+      url: './assets/audio/bgm_battle_mekong_mangrove.mp3',
+      title: 'Nhịp Chèo Rừng Đước',
+    });
   });
 
   it('keeps lobby music continuous across lobby screens, switches cleanly into each battle track, and ducks/mutes properly', () => {
@@ -115,7 +127,7 @@ describe('AudioEngine (9 Mastered Google Drive BGM Tracks)', () => {
     audio.setBgmDucked(false);
     expect(created[1].volume).toBeCloseTo(audio.bgmVolume, 2);
 
-    // Switching across all remaining 7 battle arena tracks
+    // Switching across all remaining 10 battle arena tracks
     audio.playBgm('chunin');
     expect(audio.getCurrentTrackTitle()).toBe('Ý Chí Nhẫn Giả');
     audio.playBgm('three_kingdoms');
@@ -130,6 +142,12 @@ describe('AudioEngine (9 Mastered Google Drive BGM Tracks)', () => {
     expect(audio.getCurrentTrackTitle()).toBe('Alley Clash');
     audio.playBgm('saigon_yacht');
     expect(audio.getCurrentTrackTitle()).toBe('Neon Horizon');
+    audio.playBgm('co_loa_citadel');
+    expect(audio.getCurrentTrackTitle()).toBe('Hào Khí Cổ Loa');
+    audio.playBgm('office_deadline');
+    expect(audio.getCurrentTrackTitle()).toBe('Chạy Deadline Chiều Muộn');
+    audio.playBgm('mekong_mangrove');
+    expect(audio.getCurrentTrackTitle()).toBe('Nhịp Chèo Rừng Đước');
 
     // Victory screen transitions gently back to lobby track (Hành Lang Tĩnh Lặng)
     audio.playBgm('victory');

@@ -94,7 +94,12 @@ export type WeaponStyle =
   | 'divine_ki'
   | 'majin_candy'
   | 'claw_slash'
-  | 'fang_bite';
+  | 'fang_bite'
+  | 'boulder_earth'
+  | 'melinh_banner'
+  | 'office_files'
+  | 'mech_keyboard'
+  | 'fruit_basket';
 
 export type AnchorSlot = 'handR' | 'handL' | 'mouth' | 'back' | 'orbit' | 'legR';
 
@@ -126,7 +131,12 @@ export interface WeaponAnchorSpec {
     | 'divine_ui'
     | 'majin'
     | 'claw'
-    | 'fang';
+    | 'fang'
+    | 'earth'
+    | 'melinh'
+    | 'office'
+    | 'cyber'
+    | 'orchard';
   /** Optional high-resolution extracted 2D weapon PNG path under /assets/weapons/ (tip oriented UP) */
   spritePath?: string;
   /** Grip pivot position from bottom (0.0 = bottom butt, 1.0 = top tip) */
@@ -134,13 +144,17 @@ export interface WeaponAnchorSpec {
 }
 
 export interface CharacterConfig {
-  folder: string; // Char_01 .. Char_38
+  folder: string; // Char_01 .. Char_43
   character_id: string;
   name: string;
   title: string;
   universe: UniverseId;
   isCoreRoster: boolean;
   isQuadruped?: boolean;
+  /** Mounted cavalry fighter (e.g. Hai Bà Trưng riding armored war elephant) with wide stance & elevated commander anchor */
+  isMounted?: boolean;
+  /** Optional vertical floor offset in canvas px for exact foot grounding */
+  groundOffsetY?: number;
   anchorCount: number;
   weaponDescription: string;
   weaponStyle: WeaponStyle;
@@ -174,7 +188,10 @@ export type ArenaId =
   | 'enchanted_forest_glade'
   | 'royal_castle_plaza'
   | 'vietnam_alley_street'
-  | 'saigon_yacht_deck';
+  | 'saigon_yacht_deck'
+  | 'co_loa_citadel_stage'
+  | 'modern_office_stage'
+  | 'mekong_mangrove_boat_stage';
 
 export interface ArenaConfig {
   id: ArenaId;
@@ -194,8 +211,22 @@ export interface ArenaConfig {
     | 'forest_fireflies'
     | 'castle_fireworks'
     | 'alley_birds'
-    | 'yacht_dolphins';
-  bgmTrack: 'sunny' | 'chunin' | 'three_kingdoms' | 'cosmic' | 'forest' | 'castle' | 'alley' | 'saigon_yacht';
+    | 'yacht_dolphins'
+    | 'co_loa_braziers'
+    | 'office_sunbeams'
+    | 'mekong_river';
+  bgmTrack:
+    | 'sunny'
+    | 'chunin'
+    | 'three_kingdoms'
+    | 'cosmic'
+    | 'forest'
+    | 'castle'
+    | 'alley'
+    | 'saigon_yacht'
+    | 'co_loa_citadel'
+    | 'office_deadline'
+    | 'mekong_mangrove';
 }
 
 export type GameMode = 'VS_AI' | 'VS_P2' | 'TRAINING';
