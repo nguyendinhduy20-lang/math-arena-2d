@@ -25,6 +25,8 @@
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@fontsource/be-vietnam-pro": "^6.0.1",
+    "@fontsource/chakra-petch": "^6.0.1",
     "ws": "^8.23.3"
   }
 }

@@ -1384,7 +1384,7 @@ export class ArenaRenderer {
     }
     ctx.restore();
 
-    // 4. Floating Damage & Combat Callout Numbers
+    // 4. Floating Damage & Combat Callout Numbers (Tekken 8 Typography)
     ctx.save();
     for (const ft of floatingTexts) {
       const alpha = Math.min(1, (ft.life / ft.maxLife) * 2.2);
@@ -1393,19 +1393,32 @@ export class ArenaRenderer {
       ctx.translate(ft.x, ft.y);
       const pop = ft.life > ft.maxLife * 0.82 ? 1.28 : 1.0;
       ctx.scale(ft.scale * pop, ft.scale * pop);
-      ctx.font = '900 32px "Segoe UI", system-ui, sans-serif';
+      const isDmgNum = /^-\d+/.test(ft.text.trim());
+      ctx.font = isDmgNum
+        ? 'italic 800 38px "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif'
+        : 'italic 800 28px "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(18, 10, 6, 0.92)';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = isDmgNum ? 7 : 6;
+      ctx.strokeStyle = 'rgba(8, 10, 16, 0.96)';
       ctx.strokeText(ft.text, 0, 0);
-      ctx.fillStyle = ft.color;
+      if (isDmgNum) {
+        const dg = ctx.createLinearGradient(0, -30, 0, 6);
+        dg.addColorStop(0, '#fff4b8');
+        dg.addColorStop(0.45, '#ffae00');
+        dg.addColorStop(1, '#e6192e');
+        ctx.fillStyle = dg;
+      } else {
+        ctx.fillStyle = ft.color;
+      }
       ctx.fillText(ft.text, 0, 0);
       if (ft.subtext) {
-        ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+        ctx.font = 'italic 800 14px "Be Vietnam Pro", "Chakra Petch", system-ui, sans-serif';
         ctx.lineWidth = 4;
-        ctx.strokeText(ft.subtext, 0, 20);
-        ctx.fillStyle = '#fff5d6';
-        ctx.fillText(ft.subtext, 0, 20);
+        ctx.strokeStyle = 'rgba(6, 9, 15, 0.94)';
+        ctx.strokeText(ft.subtext, 0, 22);
+        ctx.fillStyle = '#e8f6ff';
+        ctx.fillText(ft.subtext, 0, 22);
       }
       ctx.restore();
     }
@@ -1445,9 +1458,9 @@ export class ArenaRenderer {
 
     // Strip background gradient
     const bgGrad = ctx.createLinearGradient(0, bandY, width, bandY + bandH);
-    bgGrad.addColorStop(0, 'rgba(12, 8, 6, 0.94)');
+    bgGrad.addColorStop(0, 'rgba(8, 12, 20, 0.95)');
     bgGrad.addColorStop(0.5, withAlpha(cutIn.character.primaryColor, 0.92));
-    bgGrad.addColorStop(1, 'rgba(12, 8, 6, 0.94)');
+    bgGrad.addColorStop(1, 'rgba(8, 12, 20, 0.95)');
 
     ctx.fillStyle = bgGrad;
     ctx.beginPath();
@@ -1458,8 +1471,8 @@ export class ArenaRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Brushed bronze-gold border trim
-    ctx.strokeStyle = cutIn.isCrit ? '#ffe169' : '#d9a441';
+    // Brushed energy border trim
+    ctx.strokeStyle = cutIn.isCrit ? '#ffae00' : isP1 ? '#00b8ff' : '#e6192e';
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -1488,20 +1501,20 @@ export class ArenaRenderer {
       ctx.restore();
     }
 
-    // Skill Title & Crit Badge
+    // Skill Title & Crit Badge (Chakra Petch + Be Vietnam Pro)
     const textX = isP1 ? width * 0.34 : width * 0.66;
     ctx.textAlign = isP1 ? 'left' : 'right';
 
-    ctx.font = '900 17px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = cutIn.isCrit ? '#ffe46b' : '#f2d394';
+    ctx.font = 'italic 800 17px "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillStyle = cutIn.isCrit ? '#ffcf5c' : '#8ce3ff';
     const tag = cutIn.isCrit
       ? `⚡ CRITICAL 1.25× • ${cutIn.skillSubtitle}`
       : cutIn.skillSubtitle;
     ctx.fillText(tag, textX, bandY + bandH * 0.36);
 
-    ctx.font = `900 ${cutIn.tier === 'tier2' ? 38 : 31}px "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `italic 800 ${cutIn.tier === 'tier2' ? 40 : 32}px "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif`;
     ctx.lineWidth = 7;
-    ctx.strokeStyle = '#120a05';
+    ctx.strokeStyle = '#070a12';
     ctx.strokeText(cutIn.skillName, textX, bandY + bandH * 0.72);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(cutIn.skillName, textX, bandY + bandH * 0.72);

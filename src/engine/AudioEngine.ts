@@ -102,11 +102,29 @@ export const BGM_TRACK_ASSETS: Record<RealBgmTrackId, BgmTrackMeta> = {
 };
 
 const FADE_TICK_MS = 25;
+export const BGM_VOL_STORAGE_KEY = 'game_bgm_volume';
+export const SFX_VOL_STORAGE_KEY = 'game_sfx_volume';
+
+function readStoredVolumePct(key: string, fallbackPct: number): number {
+  try {
+    if (typeof localStorage === 'undefined') return fallbackPct;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallbackPct;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      return Math.max(0, Math.min(100, Math.round(parsed)));
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return fallbackPct;
+}
 
 /**
  * 100% Offline Audio Engine:
  * - High-bitrate studio MP3 BGM playback with smooth crossfade, custom loop points,
- *   Math-Break ducking, autoplay-policy retry on first user gesture, and mobile visibility pause/resume.
+ *   Math-Break / Pause ducking, persistent BGM/SFX volume sliders, autoplay-policy retry,
+ *   and mobile visibility pause/resume.
  * - Low-latency Web Audio Synthesizer for detailed fighting & math SFX.
  */
 export class AudioEngine {
@@ -117,6 +135,8 @@ export class AudioEngine {
   public muted = false;
   public bgmVolume = 0.48;
   public sfxVolume = 0.65;
+  private bgmVolumePct = 65;
+  private sfxVolumePct = 70;
 
   private ducked = false;
   private currentTrack: RealBgmTrackId | null = null;
@@ -128,6 +148,11 @@ export class AudioEngine {
   private pausedByVisibility = false;
 
   constructor() {
+    this.bgmVolumePct = readStoredVolumePct(BGM_VOL_STORAGE_KEY, 65);
+    this.sfxVolumePct = readStoredVolumePct(SFX_VOL_STORAGE_KEY, 70);
+    this.bgmVolume = (this.bgmVolumePct / 100) * 0.68;
+    this.sfxVolume = (this.sfxVolumePct / 100) * 0.92;
+
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -145,14 +170,63 @@ export class AudioEngine {
     }
   }
 
-  private getTargetBgmVolume(): number {
-    if (this.muted) return 0;
-    const meta = this.currentTrack ? BGM_TRACK_ASSETS[this.currentTrack] : undefined;
-    const base = meta?.baseGain ?? this.bgmVolume;
-    if (this.ducked) {
-      return meta?.mathBreakDuckGain !== undefined ? meta.mathBreakDuckGain : base * 0.34;
+  public getBgmVolumePct(): number {
+    return this.bgmVolumePct;
+  }
+
+  public getSfxVolumePct(): number {
+    return this.sfxVolumePct;
+  }
+
+  public setBgmVolumePct(pct: number): number {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    this.bgmVolumePct = clamped;
+    this.bgmVolume = (clamped / 100) * 0.68;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BGM_VOL_STORAGE_KEY, String(clamped));
+      }
+    } catch {
+      // ignore storage errors
     }
-    return base;
+    if (this.muted && clamped > 0) {
+      this.toggleMute();
+    } else if (this.activeAudio) {
+      this.rampActiveVolume(this.getTargetBgmVolume(), 40);
+    }
+    return clamped;
+  }
+
+  public setSfxVolumePct(pct: number): number {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    this.sfxVolumePct = clamped;
+    this.sfxVolume = (clamped / 100) * 0.92;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(SFX_VOL_STORAGE_KEY, String(clamped));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (this.muted && clamped > 0) {
+      this.toggleMute();
+    }
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
+    }
+    return clamped;
+  }
+
+  private getTargetBgmVolume(): number {
+    if (this.muted || this.bgmVolumePct <= 0) return 0;
+    const scale = this.bgmVolumePct / 100;
+    const meta = this.currentTrack ? BGM_TRACK_ASSETS[this.currentTrack] : undefined;
+    const trackBase = meta?.baseGain ?? 0.68;
+    if (this.ducked) {
+      const duckBase = meta?.mathBreakDuckGain !== undefined ? meta.mathBreakDuckGain : trackBase * 0.42;
+      return Math.max(0, Math.min(1, duckBase * scale));
+    }
+    return Math.max(0, Math.min(1, trackBase * scale));
   }
 
   private getOrCreateAudio(track: RealBgmTrackId): HTMLAudioElement | null {
@@ -528,6 +602,13 @@ export class AudioEngine {
       case 'ko': {
         this.tone(ctx, dest, 'sawtooth', 140, 26, 0.72, 0.55, now);
         this.noiseSweep(ctx, dest, 1800, 120, 0.52, 0.42, now);
+        break;
+      }
+      case 'rank_stamp': {
+        // Metallic hexagonal seal impact + heroic chime
+        this.tone(ctx, dest, 'triangle', 165, 58, 0.2, 0.44, now);
+        this.tone(ctx, dest, 'sine', 660, 990, 0.16, 0.24, now + 0.03);
+        this.noiseSweep(ctx, dest, 3200, 700, 0.14, 0.22, now);
         break;
       }
     }

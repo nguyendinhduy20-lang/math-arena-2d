@@ -1,7 +1,10 @@
 import { ARENAS, ARENA_MAP } from '../data/arenas';
 import { UI_ASSETS } from '../data/bundledAssets';
+import { CHARACTER_SELECT_MAP } from '../data/characterSelectConfig';
 import {
   getCharacterPortraitUrl,
+  getCharacterSpriteUrl,
+  getWeaponSpriteUrl,
   ROSTER,
   ROSTER_MAP,
 } from '../data/roster';
@@ -16,17 +19,23 @@ import {
 import { SkeletalRenderer } from '../engine/SkeletalRenderer';
 import type {
   ArenaId,
+  CharacterConfig,
   ChoiceKey,
   Difficulty,
   MathBreakSession,
 } from '../engine/types';
 import {
   getArenaName,
+  getCharExtraMove,
   getCharName,
+  getCharPassive,
   getCharSkillName,
+  getCharTitle,
+  getCharWeaponDesc,
   getLang,
   localizeRuntimeText,
   onLangChange,
+  setLang,
   syncDocumentLocale,
   t,
   toggleLang,
@@ -40,6 +49,12 @@ import type {
   StateSnapshotPayload,
 } from '../net/protocol';
 import { CharacterSelectScreen } from './CharacterSelectScreen';
+import {
+  computePostMatchStats,
+  formatDamageNumber,
+  RANK_COLORS,
+  type PostMatchOutcome,
+} from './postMatchUtils';
 import { TouchControls } from './TouchControls';
 
 type ScreenName =
@@ -106,6 +121,11 @@ export class AppController {
   private hpBurstResetAt: [number, number] = [0, 0];
   private renderedMathQuestionId = '';
   private offlineMatchWinner: 0 | 1 | null = null;
+  private onlinePauseOpen = false;
+  private pauseMovesetOpen = false;
+  private onlineForfeitArmed = false;
+  private rankStampTimerId: number | null = null;
+  private matchEndDelayTimerId: number | null = null;
 
   // Online PvP Runtime (Server-Authoritative WebSocket)
   private onlineClient: OnlineClient;
@@ -190,8 +210,13 @@ export class AppController {
       onMatchEnd: (winnerIdx, fighters) => {
         this.onlineMatchWinner = winnerIdx;
         this.onlineMatchEndFighters = fighters;
+        this.closePauseOverlay();
         this.audio.playBgm('victory');
-        window.setTimeout(() => {
+        if (this.matchEndDelayTimerId !== null) {
+          window.clearTimeout(this.matchEndDelayTimerId);
+        }
+        this.matchEndDelayTimerId = window.setTimeout(() => {
+          this.matchEndDelayTimerId = null;
           if (this.currentScreen === 'ONLINE_BATTLE') {
             this.showOnlineMatchSummaryModal(winnerIdx, fighters);
           }
@@ -217,6 +242,7 @@ export class AppController {
       onMathKey: (key) => this.handleMathKeyShortcut(key),
       onMathCancel: () => this.handleMathCancelClick(),
       onPause: () => this.togglePause(),
+      onEscape: () => this.handleEscapeKey(),
     });
 
     this.unsubLang = onLangChange(() => this.handleLanguageChanged());
@@ -373,6 +399,18 @@ export class AppController {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.rankStampTimerId !== null) {
+      window.clearTimeout(this.rankStampTimerId);
+      this.rankStampTimerId = null;
+    }
+    if (this.matchEndDelayTimerId !== null) {
+      window.clearTimeout(this.matchEndDelayTimerId);
+      this.matchEndDelayTimerId = null;
+    }
+    this.paused = false;
+    this.onlinePauseOpen = false;
+    this.pauseMovesetOpen = false;
+    this.onlineForfeitArmed = false;
   }
 
   private stopTitleEffects(): void {
@@ -804,7 +842,7 @@ export class AppController {
         },
         onSound: (sfx) => this.audio.playSfx(sfx),
         onMathStateChange: (session) => {
-          this.audio.setBgmDucked(session !== null);
+          this.audio.setBgmDucked(session !== null || this.paused);
           this.syncMathOverlay(session);
         },
         onActionDecided: (playerIndex, actionKind, outcome) => {
@@ -813,8 +851,13 @@ export class AppController {
         },
         onMatchEnd: (winnerIdx) => {
           this.offlineMatchWinner = winnerIdx;
+          this.closePauseOverlay();
           this.audio.playBgm('victory');
-          setTimeout(() => {
+          if (this.matchEndDelayTimerId !== null) {
+            window.clearTimeout(this.matchEndDelayTimerId);
+          }
+          this.matchEndDelayTimerId = window.setTimeout(() => {
+            this.matchEndDelayTimerId = null;
             if (this.currentScreen === 'BATTLE') {
               this.showMatchSummaryModal(winnerIdx);
             }
@@ -828,24 +871,77 @@ export class AppController {
 
     const p1Name = getCharName(p1Cfg);
     const p2Name = getCharName(p2Cfg);
+
+    this.stageFrame.innerHTML = this.buildBattleScreenMarkup({
+      isOnline: false,
+      p1Cfg,
+      p2Cfg,
+      p1HudName: p1Name,
+      p2HudName: p2Name,
+      p1BottomTag: `${p1Name.toUpperCase()} (P1)`,
+      p2BottomTag: `${p2Name.toUpperCase()} (${t('battle.opponentTag')})`,
+      roundsToWin: this.roundsToWin,
+      initialStatusText: t('battle.statusFighting'),
+    });
+
+    this.canvas = this.stageFrame.querySelector('#battle-canvas') as HTMLCanvasElement;
+    this.ctx = this.canvas.getContext('2d')!;
+
+    this.wireBattleShellUtilityButtons(false);
+
+    this.lastFrameTs = performance.now();
+    this.accumulator = 0;
+    this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+  }
+
+  private getBattleChoiceSpriteVars(): string {
+    const defUrl = UI_ASSETS['math_choice_default'] || '/assets/ui/math_gate/math_choice_default.png';
+    const hovUrl = UI_ASSETS['math_choice_hover'] || '/assets/ui/math_gate/math_choice_hover.png';
+    const corUrl = UI_ASSETS['math_choice_correct'] || '/assets/ui/math_gate/math_choice_correct.png';
+    const wrgUrl = UI_ASSETS['math_choice_wrong'] || '/assets/ui/math_gate/math_choice_wrong.png';
+    return `--choice-bg-default:url('${defUrl}');--choice-bg-hover:url('${hovUrl}');--choice-bg-correct:url('${corUrl}');--choice-bg-wrong:url('${wrgUrl}');`;
+  }
+
+  private buildBattleScreenMarkup(opts: {
+    isOnline: boolean;
+    p1Cfg: CharacterConfig;
+    p2Cfg: CharacterConfig;
+    p1HudName: string;
+    p2HudName: string;
+    p1BottomTag: string;
+    p2BottomTag: string;
+    roundsToWin: number;
+    initialStatusText: string;
+    roomCode?: string;
+    pingBadge?: { label: string; cls: string };
+  }): string {
     const orbSlots = (count: number) =>
       Array.from({ length: count }, (_, idx) => `<div class="round-orb" data-orb="${idx}"></div>`).join('');
 
-    this.stageFrame.innerHTML = `
+    const punishArt = UI_ASSETS['hud_punish_banner'] || '/assets/ui/battle_hud/hud_punish_banner.png';
+    const centerArt = UI_ASSETS['hud_center_badge'] || '/assets/ui/battle_hud/hud_center_badge.png';
+    const audioArt = UI_ASSETS['hud_btn_audio'] || '/assets/ui/battle_hud/hud_btn_audio.png';
+    const pauseArt = UI_ASSETS['hud_btn_pause'] || '/assets/ui/battle_hud/hud_btn_pause.png';
+
+    return `
       <div class="battle-screen">
         <canvas id="battle-canvas" width="${CANVAS_W}" height="${CANVAS_H}"></canvas>
 
-        <!-- Classic Bronze-Gold Top HUD -->
+        <!-- Tekken 8 Top Battle HUD -->
         <div class="battle-hud">
-          <!-- P1 HUD -->
+          <!-- P1 Fighter (Electric Blue) -->
           <div class="hud-fighter p1">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${this.escapeHtml(p1Name)}" />
+              <div class="hud-avatar-inner">
+                <img src="${getCharacterPortraitUrl(opts.p1Cfg)}" alt="${this.escapeHtml(opts.p1HudName)}" />
+              </div>
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label" id="p1-hud-name">${this.escapeHtml(p1Name)}</span>
-                <div class="round-orbs" id="p1-orbs">${orbSlots(this.roundsToWin)}</div>
+                <div class="hud-name-plate">
+                  <span class="hud-name-label" id="p1-hud-name">${this.escapeHtml(opts.p1HudName)}</span>
+                  <span class="hud-name-slashes" aria-hidden="true"><i></i><i></i></span>
+                </div>
               </div>
               <div class="hp-bar-wrap" id="p1-hp-wrap">
                 <div class="hp-track" id="p1-hp-track">
@@ -861,6 +957,7 @@ export class AppController {
                   <div class="sp-fill-bar" id="p1-sp-fill"></div>
                   <div class="sp-tick" style="left:25%"></div>
                   <div class="sp-tick" style="left:50%"></div>
+                  <div class="sp-tick" style="left:75%"></div>
                   <div class="sp-num" id="p1-sp-num">SP 0 / 100</div>
                 </div>
                 <div class="cd-pill ready" id="p1-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
@@ -868,22 +965,32 @@ export class AppController {
             </div>
           </div>
 
-          <!-- Center Round Timer -->
-          <div class="hud-timer-box">
-            <div class="timer-round-label" id="hud-round-label">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
-            <div class="timer-digits" id="hud-timer-digits">75</div>
-            <div class="timer-status-tag" id="hud-timer-status">${this.escapeHtml(t('battle.statusFighting'))}</div>
+          <!-- Center Split Blue/Red Hexagonal Timer + Diamond Round Orbs -->
+          <div class="hud-center-cluster">
+            <div class="round-orbs" id="p1-orbs">${orbSlots(opts.roundsToWin)}</div>
+            <div class="hud-timer-shell">
+              <div class="hud-timer-box">
+                <div class="timer-round-label" id="hud-round-label">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
+                <div class="timer-digits" id="hud-timer-digits">75</div>
+                <div class="timer-status-tag" id="hud-timer-status">${this.escapeHtml(opts.initialStatusText)}</div>
+              </div>
+            </div>
+            <div class="round-orbs" id="p2-orbs">${orbSlots(opts.roundsToWin)}</div>
           </div>
 
-          <!-- P2 HUD -->
+          <!-- P2 / CPU Fighter (Blazing Crimson) -->
           <div class="hud-fighter p2">
             <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${this.escapeHtml(p2Name)}" />
+              <div class="hud-avatar-inner">
+                <img src="${getCharacterPortraitUrl(opts.p2Cfg)}" alt="${this.escapeHtml(opts.p2HudName)}" />
+              </div>
             </div>
             <div class="hud-bars-col">
               <div class="hud-name-row">
-                <span class="hud-name-label" id="p2-hud-name">${this.escapeHtml(p2Name)}</span>
-                <div class="round-orbs" id="p2-orbs">${orbSlots(this.roundsToWin)}</div>
+                <div class="hud-name-plate">
+                  <span class="hud-name-slashes" aria-hidden="true"><i></i><i></i></span>
+                  <span class="hud-name-label" id="p2-hud-name">${this.escapeHtml(opts.p2HudName)}</span>
+                </div>
               </div>
               <div class="hp-bar-wrap" id="p2-hp-wrap">
                 <div class="hp-track" id="p2-hp-track">
@@ -899,6 +1006,7 @@ export class AppController {
                   <div class="sp-fill-bar" id="p2-sp-fill"></div>
                   <div class="sp-tick" style="right:25%"></div>
                   <div class="sp-tick" style="right:50%"></div>
+                  <div class="sp-tick" style="right:75%"></div>
                   <div class="sp-num" id="p2-sp-num">SP 0 / 100</div>
                 </div>
                 <div class="cd-pill ready" id="p2-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
@@ -907,25 +1015,44 @@ export class AppController {
           </div>
         </div>
 
-        <!-- Quick Utility Buttons -->
-        <div class="hud-utils">
-          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.muteTitle'))}">${this.audio.muted ? '🔇' : '🔊'}</button>
-          <button id="btn-hud-pause" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.pauseTitle'))}">⏸</button>
+        <!-- Skewed Brushed-Steel Utility Buttons (Audio / Pause + Online Status) -->
+        <div class="hud-utils ${opts.isOnline ? 'online-hud-utils' : ''}">
+          ${opts.isOnline && opts.pingBadge ? `<div id="online-ping-badge" class="${opts.pingBadge.cls}">${opts.pingBadge.label}</div>` : ''}
+          ${opts.isOnline && opts.roomCode ? `<div class="online-room-chip" id="online-room-chip">${this.escapeHtml(t('online.roomChip', { code: opts.roomCode }))}</div>` : ''}
+          <button
+            id="btn-hud-mute"
+            class="t8-hud-icon-btn ${this.audio.muted ? 'is-muted' : ''}"
+            style="--hud-btn-art:url('${audioArt}')"
+            aria-label="${this.escapeHtml(t('battle.muteTitle'))}"
+            title="${this.escapeHtml(t('battle.muteTitle'))}"
+          ></button>
+          <button
+            id="btn-hud-pause"
+            class="t8-hud-icon-btn"
+            style="--hud-btn-art:url('${pauseArt}')"
+            aria-label="${this.escapeHtml(t('battle.pauseTitle'))}"
+            title="${this.escapeHtml(t('battle.pauseTitle'))}"
+          ></button>
         </div>
 
-        <!-- Punish Window & Round Center Callout -->
-        <div id="punish-banner" class="punish-banner">${this.escapeHtml(t('battle.punishBanner'))}</div>
+        <!-- Punish Window Banner, Online Opponent Pill & Round Banner -->
+        <div id="punish-banner" class="punish-banner" style="--punish-banner-art:url('${punishArt}')">${this.escapeHtml(t('battle.punishBanner'))}</div>
+        ${opts.isOnline ? '<div id="opponent-math-pill" class="opponent-math-pill"></div>' : ''}
         <div id="round-banner" class="round-center-banner">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
 
-        <!-- MATH EXECUTION DECISION OVERLAY -->
-        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="${this.escapeHtml(t('math.dialogAria'))}">
+        <!-- TEKKEN 8 MATH EXECUTION GATE OVERLAY -->
+        <div
+          id="math-overlay"
+          class="math-overlay"
+          style="${this.getBattleChoiceSpriteVars()}"
+          role="dialog"
+          aria-label="${this.escapeHtml(t('math.dialogAria'))}"
+        >
           <div class="math-header">
             <div id="math-tier-badge" class="math-tier-badge"></div>
             <button id="btn-math-cancel" class="btn-math-cancel">${this.escapeHtml(t('math.cancelBtn'))}</button>
           </div>
-
           <div id="math-action-sub" class="math-action-sub"></div>
-
           <div class="math-timer-track">
             <div id="math-timer-fill" class="math-timer-fill"></div>
             <div class="math-crit-marker" title="${this.escapeHtml(t('math.critMarkerTitle'))}"></div>
@@ -934,77 +1061,415 @@ export class AppController {
             <span id="math-time-left">6.0s</span>
             <span id="math-crit-hint"></span>
           </div>
-
           <div id="math-anti-guess" class="math-anti-guess-bar"></div>
-
           <div id="math-equation" class="math-equation-box">...</div>
-
           <div id="math-choices" class="math-choices-grid"></div>
           <div id="math-ai-notice" class="math-ai-notice" style="display:none"></div>
         </div>
 
-        <!-- Non-Intrusive Bottom Tactical Telemetry Bar -->
+        <!-- Sleek Tekken 8 Bottom Tactical Bar -->
         <div class="ai-telemetry-bar" id="ai-telemetry-bar">
           <div class="ai-telemetry-side p1">
-            <div class="ai-tag" id="p1-ai-tag">⚔ ${this.escapeHtml(p1Name.toUpperCase())} (P1)</div>
-            <div class="ai-intent-text" id="p1-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang áp sát mục tiêu'))}</div>
-            <div class="ai-plan-pill" id="p1-ai-plan"></div>
+            <div class="ai-tag" id="p1-ai-tag">${this.escapeHtml(opts.p1BottomTag)}</div>
+            <div class="ai-intent-wrap">
+              <div class="ai-intent-text" id="p1-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang áp sát mục tiêu'))}</div>
+              <div class="ai-plan-pill" id="p1-ai-plan"></div>
+            </div>
           </div>
 
-          <div class="ai-telemetry-center">
-            <div class="ai-mode-badge" id="ai-mode-badge">${this.escapeHtml(t('battle.telemetryModeOffline'))}</div>
-            <div class="ai-mode-hint" id="ai-mode-hint">${this.escapeHtml(t('battle.telemetryHintOffline', { name: p1Name }))}</div>
+          <div class="ai-telemetry-center" style="--hud-center-art:url('${centerArt}')">
+            <div class="ai-mode-badge" id="ai-mode-badge">${this.escapeHtml(t('battle.gateCenterBadge'))}</div>
+            <div class="ai-mode-hint" id="ai-mode-hint"></div>
           </div>
 
           <div class="ai-telemetry-side p2">
-            <div class="ai-tag p2-tag" id="p2-ai-tag">⚔ ${this.escapeHtml(p2Name.toUpperCase())} (${this.escapeHtml(t('battle.opponentTag'))})</div>
-            <div class="ai-intent-text" id="p2-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang quan sát'))}</div>
-            <div class="ai-plan-pill" id="p2-ai-plan"></div>
-          </div>
-        </div>
-
-        <!-- Pause Modal (Includes Live Language Toggle!) -->
-        <div id="pause-modal" class="modal-backdrop">
-          <div class="bronze-panel summary-card" style="width:450px">
-            <h2 id="pause-modal-title" class="summary-title" style="font-size:30px;margin-bottom:16px">${this.escapeHtml(t('pause.title'))}</h2>
-            <div class="summary-actions" style="flex-direction:column">
-              <button id="btn-resume" class="btn-gold">${this.escapeHtml(t('pause.resume'))}</button>
-              <button id="btn-pause-lang" class="btn-bronze">${this.escapeHtml(t('pause.langBtn'))}</button>
-              <button id="btn-restart-match" class="btn-bronze">${this.escapeHtml(t('pause.restart'))}</button>
-              <button id="btn-quit-select" class="btn-bronze">${this.escapeHtml(t('pause.reselect'))}</button>
-              <button id="btn-quit-title" class="btn-bronze">${this.escapeHtml(t('pause.mainMenu'))}</button>
+            <div class="ai-tag p2-tag" id="p2-ai-tag">${this.escapeHtml(opts.p2BottomTag)}</div>
+            <div class="ai-intent-wrap">
+              <div class="ai-intent-text" id="p2-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang quan sát'))}</div>
+              <div class="ai-plan-pill" id="p2-ai-plan"></div>
             </div>
           </div>
         </div>
 
-        <!-- Match Summary Modal -->
-        <div id="summary-modal" class="modal-backdrop">
-          <div id="summary-card-body" class="bronze-panel summary-card"></div>
+        <!-- Tekken 8 Pause Overlay & In-Battle Moveset Comparison Modal -->
+        <div id="pause-modal" class="t8p-backdrop" role="dialog" aria-label="${this.escapeHtml(t('pause.title'))}"></div>
+        <div id="pause-moves-modal" class="t8p-moves-backdrop" role="dialog" aria-label="${this.escapeHtml(t('info.title'))}"></div>
+
+        <!-- Tekken 8 Post-Match Results Overlay -->
+        <div id="summary-modal" class="t8r-backdrop" role="dialog" aria-label="${this.escapeHtml(t('results.victory'))}"></div>
+
+        ${
+          opts.isOnline
+            ? `<div id="disconnect-modal" class="modal-backdrop">
+                <div id="disconnect-card-body" class="bronze-panel summary-card" style="width:480px"></div>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  private wireBattleShellUtilityButtons(_isOnline: boolean): void {
+    this.stageFrame.querySelector('#btn-hud-mute')?.addEventListener('click', (e) => {
+      const m = this.audio.toggleMute();
+      (e.currentTarget as HTMLElement).classList.toggle('is-muted', m);
+    });
+    this.stageFrame.querySelector('#btn-hud-pause')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      this.togglePause();
+    });
+    this.stageFrame.querySelector('#btn-math-cancel')?.addEventListener('click', () => {
+      this.handleMathCancelClick();
+    });
+  }
+
+  private isPauseOpen(): boolean {
+    return this.currentScreen === 'BATTLE' ? this.paused : this.onlinePauseOpen;
+  }
+
+  private closePauseOverlay(): void {
+    this.paused = false;
+    this.onlinePauseOpen = false;
+    this.pauseMovesetOpen = false;
+    this.onlineForfeitArmed = false;
+    this.stageFrame.querySelector('#pause-modal')?.classList.remove('visible');
+    this.stageFrame.querySelector('#pause-moves-modal')?.classList.remove('visible');
+    if (this.currentScreen === 'BATTLE') {
+      this.audio.setBgmDucked(Boolean(this.battle?.mathSession));
+    }
+  }
+
+  private handleEscapeKey(): void {
+    if (this.pauseMovesetOpen) {
+      this.audio.playSfx('ui_click');
+      this.closeInBattleMoveset();
+      return;
+    }
+    if (this.isPauseOpen()) {
+      this.audio.playSfx('ui_click');
+      this.togglePause();
+      return;
+    }
+    if (
+      this.currentScreen === 'BATTLE' &&
+      this.battle &&
+      this.battle.combatState === 'MATH_BREAK' &&
+      this.battle.mathSession &&
+      this.battle.mathSession.responderIndex === 0
+    ) {
+      this.handleMathCancelClick();
+      return;
+    }
+    if (
+      this.currentScreen === 'ONLINE_BATTLE' &&
+      this.onlineMathPrompt &&
+      !this.onlineMathLocked &&
+      this.onlineMathPrompt.responderIndex === (this.onlineRoom?.yourSlot ?? 0)
+    ) {
+      this.handleMathCancelClick();
+      return;
+    }
+    if (this.currentScreen === 'BATTLE' || this.currentScreen === 'ONLINE_BATTLE') {
+      this.togglePause();
+    }
+  }
+
+  private togglePause(): void {
+    if (this.currentScreen === 'BATTLE') {
+      if (!this.battle || this.battle.roundPhase === 'MATCH_OVER' || this.offlineMatchWinner !== null) {
+        return;
+      }
+      if (this.pauseMovesetOpen) {
+        this.closeInBattleMoveset();
+      }
+      this.paused = !this.paused;
+      this.audio.setBgmDucked(this.paused || Boolean(this.battle.mathSession));
+      if (this.paused) {
+        this.renderPauseOverlay();
+      } else {
+        this.stageFrame.querySelector('#pause-modal')?.classList.remove('visible');
+      }
+      return;
+    }
+
+    if (this.currentScreen === 'ONLINE_BATTLE') {
+      if (!this.onlineMirror || this.onlineMatchWinner !== null) return;
+      if (this.pauseMovesetOpen) {
+        this.closeInBattleMoveset();
+      }
+      this.onlinePauseOpen = !this.onlinePauseOpen;
+      this.onlineForfeitArmed = false;
+      if (this.onlinePauseOpen) {
+        // Online PvP: NEVER freeze server/match loop; show settings & safe forfeit confirmation
+        this.renderPauseOverlay();
+      } else {
+        this.stageFrame.querySelector('#pause-modal')?.classList.remove('visible');
+      }
+    }
+  }
+
+  private renderPauseOverlay(): void {
+    const modal = this.stageFrame.querySelector('#pause-modal') as HTMLElement | null;
+    if (!modal) return;
+    const isOnline = this.currentScreen === 'ONLINE_BATTLE';
+    const lang = getLang();
+    const bgmPct = this.audio.getBgmVolumePct();
+    const sfxPct = this.audio.getSfxVolumePct();
+
+    const panelArt = UI_ASSETS['pause_panel'] || '/assets/ui/pause/pause_panel.png';
+    const btnBlue = UI_ASSETS['pause_btn_blue'] || '/assets/ui/pause/pause_btn_blue.png';
+    const btnSteel = UI_ASSETS['pause_btn_steel'] || '/assets/ui/pause/pause_btn_steel.png';
+    const btnGold = UI_ASSETS['pause_btn_gold'] || '/assets/ui/pause/pause_btn_gold.png';
+    const btnRed = UI_ASSETS['pause_btn_red'] || '/assets/ui/pause/pause_btn_red.png';
+
+    const exitLabel = isOnline
+      ? this.onlineForfeitArmed
+        ? t('pause.confirmLeave')
+        : t('pause.leaveOnline')
+      : t('pause.mainMenu');
+
+    modal.innerHTML = `
+      <div class="t8p-panel" style="--pause-panel-art:url('${panelArt}')">
+        <h2 id="pause-modal-title" class="t8p-title">${this.escapeHtml(t('pause.title'))}</h2>
+        ${
+          isOnline
+            ? `<div class="t8p-online-note">${this.escapeHtml(t('pause.onlineLiveNote'))}</div>`
+            : ''
+        }
+
+        <div class="t8p-controls">
+          <div class="t8p-row">
+            <label class="t8p-label" for="t8p-bgm-slider">${this.escapeHtml(t('pause.bgm'))}</label>
+            <input
+              id="t8p-bgm-slider"
+              class="t8p-slider"
+              type="range"
+              min="0"
+              max="100"
+              value="${bgmPct}"
+              style="--pct:${bgmPct}%"
+            />
+            <span id="t8p-bgm-val" class="t8p-val">${bgmPct}%</span>
+          </div>
+
+          <div class="t8p-row">
+            <label class="t8p-label" for="t8p-sfx-slider">${this.escapeHtml(t('pause.sfx'))}</label>
+            <input
+              id="t8p-sfx-slider"
+              class="t8p-slider"
+              type="range"
+              min="0"
+              max="100"
+              value="${sfxPct}"
+              style="--pct:${sfxPct}%"
+            />
+            <span id="t8p-sfx-val" class="t8p-val">${sfxPct}%</span>
+          </div>
+
+          <div class="t8p-row lang-row">
+            <span class="t8p-label">${this.escapeHtml(t('pause.language'))}</span>
+            <div class="t8p-lang-toggle" role="group" aria-label="${this.escapeHtml(t('pause.language'))}">
+              <button id="t8p-lang-vi" type="button" class="t8p-lang-opt ${lang === 'vi' ? 'active' : ''}">VI</button>
+              <button id="t8p-lang-en" type="button" class="t8p-lang-opt ${lang === 'en' ? 'active' : ''}">EN</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="t8p-actions">
+          <button id="btn-resume" class="t8p-btn" style="--btn-art:url('${btnBlue}')">
+            ${this.escapeHtml(t('pause.resume'))}
+          </button>
+          <button id="btn-pause-moveset" class="t8p-btn" style="--btn-art:url('${btnSteel}')">
+            ${this.escapeHtml(t('pause.moveset'))}
+          </button>
+          ${
+            isOnline
+              ? ''
+              : `<button id="btn-restart-match" class="t8p-btn" style="--btn-art:url('${btnGold}')">
+                  ${this.escapeHtml(t('pause.restart'))}
+                </button>`
+          }
+          <button
+            id="btn-quit-title"
+            class="t8p-btn ${isOnline && this.onlineForfeitArmed ? 'confirm-armed' : ''}"
+            style="--btn-art:url('${btnRed}')"
+          >
+            ${this.escapeHtml(exitLabel)}
+          </button>
         </div>
       </div>
     `;
 
-    this.canvas = this.stageFrame.querySelector('#battle-canvas') as HTMLCanvasElement;
-    this.ctx = this.canvas.getContext('2d')!;
+    modal.classList.add('visible');
 
-    this.stageFrame.querySelector('#btn-hud-mute')?.addEventListener('click', (e) => {
-      const m = this.audio.toggleMute();
-      (e.currentTarget as HTMLElement).textContent = m ? '🔇' : '🔊';
+    const bgmSlider = modal.querySelector('#t8p-bgm-slider') as HTMLInputElement | null;
+    const bgmValEl = modal.querySelector('#t8p-bgm-val') as HTMLElement | null;
+    bgmSlider?.addEventListener('input', () => {
+      const val = Number(bgmSlider.value);
+      const saved = this.audio.setBgmVolumePct(val);
+      bgmSlider.style.setProperty('--pct', `${saved}%`);
+      if (bgmValEl) bgmValEl.textContent = `${saved}%`;
+      this.stageFrame.querySelector('#btn-hud-mute')?.classList.toggle('is-muted', this.audio.muted);
     });
-    this.stageFrame.querySelector('#btn-hud-pause')?.addEventListener('click', () => this.togglePause());
-    this.stageFrame.querySelector('#btn-resume')?.addEventListener('click', () => this.togglePause());
-    this.stageFrame.querySelector('#btn-pause-lang')?.addEventListener('click', () => {
+
+    const sfxSlider = modal.querySelector('#t8p-sfx-slider') as HTMLInputElement | null;
+    const sfxValEl = modal.querySelector('#t8p-sfx-val') as HTMLElement | null;
+    sfxSlider?.addEventListener('input', () => {
+      const val = Number(sfxSlider.value);
+      const saved = this.audio.setSfxVolumePct(val);
+      sfxSlider.style.setProperty('--pct', `${saved}%`);
+      if (sfxValEl) sfxValEl.textContent = `${saved}%`;
+      this.stageFrame.querySelector('#btn-hud-mute')?.classList.toggle('is-muted', this.audio.muted);
+    });
+    sfxSlider?.addEventListener('change', () => {
       this.audio.playSfx('ui_click');
-      toggleLang();
     });
-    this.stageFrame.querySelector('#btn-restart-match')?.addEventListener('click', () => this.startBattle());
-    this.stageFrame.querySelector('#btn-quit-select')?.addEventListener('click', () => this.showSelectScreen());
-    this.stageFrame.querySelector('#btn-quit-title')?.addEventListener('click', () => this.showTitleScreen());
-    this.stageFrame.querySelector('#btn-math-cancel')?.addEventListener('click', () => this.handleMathCancelClick());
 
-    this.lastFrameTs = performance.now();
-    this.accumulator = 0;
-    this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    modal.querySelector('#t8p-lang-vi')?.addEventListener('click', () => {
+      if (getLang() !== 'vi') {
+        this.audio.playSfx('ui_click');
+        setLang('vi');
+      }
+    });
+    modal.querySelector('#t8p-lang-en')?.addEventListener('click', () => {
+      if (getLang() !== 'en') {
+        this.audio.playSfx('ui_click');
+        setLang('en');
+      }
+    });
+
+    modal.querySelector('#btn-resume')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      this.togglePause();
+    });
+
+    modal.querySelector('#btn-pause-moveset')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      this.onlineForfeitArmed = false;
+      this.openInBattleMoveset();
+    });
+
+    modal.querySelector('#btn-restart-match')?.addEventListener('click', () => {
+      this.audio.playSfx('gong');
+      void this.startBattle();
+    });
+
+    modal.querySelector('#btn-quit-title')?.addEventListener('click', () => {
+      if (isOnline) {
+        if (!this.onlineForfeitArmed) {
+          this.onlineForfeitArmed = true;
+          this.audio.playSfx('ui_click');
+          this.renderPauseOverlay();
+          return;
+        }
+        this.audio.playSfx('ui_click');
+        this.onlineClient.leaveRoom();
+        this.onlineRoom = null;
+        this.showTitleScreen();
+        return;
+      }
+      this.audio.playSfx('ui_click');
+      this.showTitleScreen();
+    });
+  }
+
+  private openInBattleMoveset(): void {
+    const modal = this.stageFrame.querySelector('#pause-moves-modal') as HTMLElement | null;
+    if (!modal) return;
+    const isOnline = this.currentScreen === 'ONLINE_BATTLE';
+    const p1Cfg = isOnline ? this.onlineMirror?.fighters[0].config : this.battle?.fighters[0].config;
+    const p2Cfg = isOnline ? this.onlineMirror?.fighters[1].config : this.battle?.fighters[1].config;
+    if (!p1Cfg || !p2Cfg) return;
+
+    this.pauseMovesetOpen = true;
+
+    const renderFighterMovesCard = (char: CharacterConfig, side: 'p1' | 'p2', slotLabel: string) => {
+      const meta = CHARACTER_SELECT_MAP[char.character_id];
+      const atkPct = Math.round(((char.stats.damageMult - 0.85) / 0.35) * 100);
+      const reachPct = Math.round(((char.stats.reach - 85) / 85) * 100);
+      const spdPct = Math.round(((char.stats.speed - 280) / 160) * 100);
+      const defPct = Math.round(((char.stats.defense - 0.85) / 0.3) * 100);
+      const weaponThumbs = char.anchors
+        .filter((a) => a.spritePath)
+        .map(
+          (a) =>
+            `<img class="t8-info-weapon" src="${getWeaponSpriteUrl(a.spritePath!)}" alt="${this.escapeHtml(a.weaponName)}" title="${this.escapeHtml(a.weaponName)}" />`
+        )
+        .join('');
+      const locName = getCharName(char);
+      const locTitle = getCharTitle(char);
+      const locWeapon = getCharWeaponDesc(char);
+      const locPassive = getCharPassive(
+        char.character_id,
+        meta?.skills_preview.passive || char.skills.t1Subtitle
+      );
+      const locBasic = getCharExtraMove(char.character_id, 'basic');
+      const locCounter = getCharExtraMove(char.character_id, 'counter');
+      const locT1 = getCharSkillName(char, 't1');
+      const locT2 = getCharSkillName(char, 't2');
+
+      return `
+        <div class="t8-info-card ${side}">
+          <div class="t8-info-top">
+            <img class="t8-info-portrait" src="${getCharacterPortraitUrl(char)}" alt="${this.escapeHtml(locName)}" />
+            <div>
+              <div class="t8-info-slot">${this.escapeHtml(slotLabel)} • ${char.folder}</div>
+              <h3>${this.escapeHtml(locName)}</h3>
+              <div class="t8-info-sub">${this.escapeHtml(locTitle)}</div>
+            </div>
+            ${weaponThumbs ? `<div class="t8-info-weapons">${weaponThumbs}</div>` : ''}
+          </div>
+          <div class="t8-info-weapon-desc">⚔ ${this.escapeHtml(locWeapon)}</div>
+          <div class="stat-bars">
+            <div class="stat-row"><span>${this.escapeHtml(t('info.statAtk'))}</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(20, atkPct))}%"></div></div><strong>${Math.round(char.stats.damageMult * 100)}</strong></div>
+            <div class="stat-row"><span>${this.escapeHtml(t('info.statReach'))}</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(20, reachPct))}%"></div></div><strong>${char.stats.reach}</strong></div>
+            <div class="stat-row"><span>${this.escapeHtml(t('info.statSpd'))}</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(20, spdPct))}%"></div></div><strong>${char.stats.speed}</strong></div>
+            <div class="stat-row"><span>${this.escapeHtml(t('info.statDef'))}</span><div class="stat-track"><div class="stat-fill" style="width:${Math.min(100, Math.max(20, defPct))}%"></div></div><strong>${Math.round(char.stats.defense * 100)}</strong></div>
+          </div>
+          <div class="t8-info-skills">
+            <div><b>${this.escapeHtml(t('info.passiveLabel'))}:</b> ${this.escapeHtml(locPassive)}</div>
+            ${locBasic ? `<div><b>${this.escapeHtml(t('info.basicLabel'))}:</b> ${this.escapeHtml(locBasic)}</div>` : ''}
+            ${locCounter ? `<div><b>${this.escapeHtml(t('info.counterLabel'))}:</b> ${this.escapeHtml(locCounter)}</div>` : ''}
+            <div><b>${this.escapeHtml(t('info.skill1Label'))}:</b> ${this.escapeHtml(locT1)} (${char.stats.t1BaseDmg} DMG)</div>
+            <div><b>${this.escapeHtml(t('info.ultiLabel'))}:</b> ${this.escapeHtml(locT2)} (${char.stats.t2BaseDmg} DMG)</div>
+          </div>
+        </div>
+      `;
+    };
+
+    const p1SlotLabel = isOnline
+      ? `P1 • ${this.onlineMatchInfo?.p1Name || 'P1'}`
+      : t('info.player1');
+    const p2SlotLabel = isOnline
+      ? `P2 • ${this.onlineMatchInfo?.p2Name || 'P2'}`
+      : t('info.cpu');
+
+    modal.innerHTML = `
+      <div class="t8-info-modal">
+        <div class="t8-stage-header">
+          <div class="t8-stage-title-wrap" style="text-align:left">
+            <div class="t8-stage-kicker">${this.escapeHtml(t('info.kicker'))}</div>
+            <h2 class="t8-stage-title">${this.escapeHtml(t('info.title'))}</h2>
+          </div>
+          <button id="btn-close-battle-moves" class="t8-hdr-btn">${this.escapeHtml(t('info.close'))}</button>
+        </div>
+        <div class="t8-info-grid">
+          ${renderFighterMovesCard(p1Cfg, 'p1', p1SlotLabel)}
+          ${renderFighterMovesCard(p2Cfg, 'p2', p2SlotLabel)}
+        </div>
+      </div>
+    `;
+
+    modal.classList.add('visible');
+    modal.querySelector('#btn-close-battle-moves')?.addEventListener('click', () => {
+      this.audio.playSfx('ui_click');
+      this.closeInBattleMoveset();
+    });
+  }
+
+  private closeInBattleMoveset(): void {
+    this.pauseMovesetOpen = false;
+    this.stageFrame.querySelector('#pause-moves-modal')?.classList.remove('visible');
   }
 
   private refreshOfflineBattleLocale(): void {
@@ -1021,39 +1486,32 @@ export class AppController {
     setText('#p2-hud-name', p2Name);
     setText('#punish-banner', t('battle.punishBanner'));
     setText('#btn-math-cancel', t('math.cancelBtn'));
-    setText('#p1-ai-tag', `⚔ ${p1Name.toUpperCase()} (P1)`);
-    setText('#p2-ai-tag', `⚔ ${p2Name.toUpperCase()} (${t('battle.opponentTag')})`);
-    setText('#ai-mode-badge', t('battle.telemetryModeOffline'));
-    setText('#ai-mode-hint', t('battle.telemetryHintOffline', { name: p1Name }));
-    setText('#pause-modal-title', t('pause.title'));
-    setText('#btn-resume', t('pause.resume'));
-    setText('#btn-pause-lang', t('pause.langBtn'));
-    setText('#btn-restart-match', t('pause.restart'));
-    setText('#btn-quit-select', t('pause.reselect'));
-    setText('#btn-quit-title', t('pause.mainMenu'));
+    setText('#p1-ai-tag', `${p1Name.toUpperCase()} (P1)`);
+    setText('#p2-ai-tag', `${p2Name.toUpperCase()} (${t('battle.opponentTag')})`);
+    setText('#ai-mode-badge', t('battle.gateCenterBadge'));
 
     const muteBtn = this.stageFrame.querySelector('#btn-hud-mute');
     if (muteBtn) muteBtn.setAttribute('title', t('battle.muteTitle'));
     const pauseBtn = this.stageFrame.querySelector('#btn-hud-pause');
     if (pauseBtn) pauseBtn.setAttribute('title', t('battle.pauseTitle'));
 
+    if (this.paused) {
+      this.renderPauseOverlay();
+    }
+    if (this.pauseMovesetOpen) {
+      this.openInBattleMoveset();
+    }
     if (this.battle.mathSession) {
       this.syncMathOverlay(this.battle.mathSession);
     }
     if (this.offlineMatchWinner !== null) {
-      this.showMatchSummaryModal(this.offlineMatchWinner);
+      this.showMatchSummaryModal(this.offlineMatchWinner, true);
     }
     this.syncBattleHud();
   }
 
-  private togglePause(): void {
-    if (this.currentScreen !== 'BATTLE' || !this.battle || this.battle.roundPhase === 'MATCH_OVER') return;
-    this.paused = !this.paused;
-    const modal = this.stageFrame.querySelector('#pause-modal');
-    modal?.classList.toggle('visible', this.paused);
-  }
-
   private handleMathKeyShortcut(key: ChoiceKey): void {
+    if (this.isPauseOpen() || this.pauseMovesetOpen) return;
     if (this.currentScreen === 'ONLINE_BATTLE') {
       this.submitOnlineMathChoice(key);
       return;
@@ -1476,7 +1934,7 @@ export class AppController {
           <button class="math-choice-btn" data-choice-key="${ch.key}" ${isAiAnswering ? 'disabled' : ''}>
             <span class="choice-key-badge">${ch.key}</span>
             <span class="choice-value">${ch.label}</span>
-            <span style="margin-left:auto;font-size:11px;color:#9d8b70">[${keyHints[idx]}]</span>
+            <span class="choice-shortcut-tag">[${keyHints[idx]}]</span>
           </button>
         `
         )
@@ -1505,6 +1963,8 @@ export class AppController {
           btn.classList.add(session.outcome === 'FAST_CORRECT' ? 'res-fast' : 'res-correct');
         } else if (k === session.selectedKey && session.outcome === 'WRONG') {
           btn.classList.add('res-wrong');
+        } else {
+          btn.classList.add('res-dimmed');
         }
       });
 
@@ -1530,8 +1990,8 @@ export class AppController {
 
     if (fill) {
       fill.style.width = `${pct.toFixed(1)}%`;
-      fill.classList.toggle('normal-zone', pct <= 50 && pct > 22);
-      fill.classList.toggle('danger-zone', pct <= 22);
+      fill.classList.toggle('normal-zone', pct <= 50 && pct > 25);
+      fill.classList.toggle('danger-zone', pct <= 25);
     }
     if (leftText) {
       leftText.textContent = `${remaining.toFixed(1)}s / ${session.timeLimitSec}s`;
@@ -1557,73 +2017,243 @@ export class AppController {
     }
   }
 
-  private showMatchSummaryModal(winnerIdx: 0 | 1): void {
+  private showMatchSummaryModal(winnerIdx: 0 | 1, skipStampDelay = false): void {
     if (!this.battle) return;
-    const modal = this.stageFrame.querySelector('#summary-modal') as HTMLElement | null;
-    const body = this.stageFrame.querySelector('#summary-card-body') as HTMLElement | null;
-    if (!modal || !body) return;
-
-    const winner = this.battle.fighters[winnerIdx];
     const [p1, p2] = this.battle.fighters;
-    const winnerName = getCharName(winner.config);
-    const p1Name = getCharName(p1.config);
-    const p2Name = getCharName(p2.config);
-    const arenaName = getArenaName(this.battle.arena);
+    const outcome: PostMatchOutcome =
+      p1.roundsWon === p2.roundsWon && p1.hp === p2.hp
+        ? 'DRAW'
+        : winnerIdx === 0
+        ? 'VICTORY'
+        : 'DEFEAT';
 
-    const acc = (f: typeof p1) => {
-      const total = f.correctMathCount + f.wrongMathCount;
-      return total === 0 ? '—' : `${Math.round((f.correctMathCount / total) * 100)}%`;
+    this.renderPostMatchScreen({
+      isOnline: false,
+      outcome,
+      myRounds: p1.roundsWon,
+      oppRounds: p2.roundsWon,
+      featuredCfg: winnerIdx === 0 ? p1.config : p2.config,
+      p1Cfg: p1.config,
+      p2Cfg: p2.config,
+      subtitleHeroName: getCharName(winnerIdx === 0 ? p1.config : p2.config),
+      arenaName: getArenaName(this.battle.arena),
+      playerStats: {
+        correctMathCount: p1.correctMathCount,
+        wrongMathCount: p1.wrongMathCount,
+        fastCritCount: p1.fastCritCount,
+        totalMathResponseSec: p1.totalMathResponseSec,
+        answeredMathCount: p1.answeredMathCount,
+        totalDamageDealt: p1.totalDamageDealt,
+      },
+      skipStampDelay,
+      onRematch: () => {
+        this.audio.playSfx('gong');
+        void this.startBattle();
+      },
+      onChangeFighter: () => {
+        this.audio.playSfx('ui_click');
+        this.showSelectScreen();
+      },
+      onMainMenu: () => {
+        this.audio.playSfx('ui_click');
+        this.showTitleScreen();
+      },
+    });
+  }
+
+  /**
+   * Unified Tekken 8 Post-Match Results Screen (VICTORY / DEFEAT / DRAW)
+   * Used by both Offline AI and Online PvP with real match telemetry & delayed Rank seal stamp.
+   */
+  public renderPostMatchScreen(opts: {
+    isOnline: boolean;
+    outcome: PostMatchOutcome;
+    myRounds: number;
+    oppRounds: number;
+    featuredCfg: CharacterConfig;
+    p1Cfg: CharacterConfig;
+    p2Cfg: CharacterConfig;
+    subtitleHeroName: string;
+    arenaName: string;
+    playerStats: {
+      correctMathCount: number;
+      wrongMathCount: number;
+      fastCritCount: number;
+      totalMathResponseSec: number;
+      answeredMathCount: number;
+      totalDamageDealt: number;
     };
+    skipStampDelay?: boolean;
+    onRematch: () => void;
+    onChangeFighter: () => void;
+    onMainMenu: () => void;
+  }): void {
+    const modal = this.stageFrame.querySelector('#summary-modal') as HTMLElement | null;
+    if (!modal) return;
 
-    body.innerHTML = `
-      <div class="summary-header">
-        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winner.config)}" alt="${this.escapeHtml(winnerName)}" />
-        <div class="summary-title-col">
-          <div class="summary-kicker">${this.escapeHtml(winnerIdx === 0 ? t('summary.victoryOffline') : t('summary.defeatOffline'))}</div>
-          <h2 class="summary-title">${this.escapeHtml(winnerName)}</h2>
-          <div class="summary-score">${this.escapeHtml(t('summary.scoreLine', { p1: p1.roundsWon, p2: p2.roundsWon, arena: arenaName }))}</div>
+    this.closePauseOverlay();
+    if (this.rankStampTimerId !== null) {
+      window.clearTimeout(this.rankStampTimerId);
+      this.rankStampTimerId = null;
+    }
+
+    const stats = computePostMatchStats(opts.playerStats, opts.outcome);
+    const rankColor = RANK_COLORS[stats.rank];
+    const rankSubKey = `results.rank${stats.rank}`;
+
+    const outcomeClass =
+      opts.outcome === 'VICTORY'
+        ? 'outcome-victory'
+        : opts.outcome === 'DEFEAT'
+        ? 'outcome-defeat'
+        : 'outcome-draw';
+    const bannerArtKey =
+      opts.outcome === 'VICTORY'
+        ? 'results_banner_victory'
+        : opts.outcome === 'DEFEAT'
+        ? 'results_banner_defeat'
+        : 'results_banner_draw';
+    const bannerArt =
+      UI_ASSETS[bannerArtKey] || `/assets/ui/results/${bannerArtKey}.png`;
+    const rankHexArt =
+      UI_ASSETS['results_rank_hex'] || '/assets/ui/results/results_rank_hex.png';
+    const btnRematchArt =
+      UI_ASSETS['results_btn_rematch'] || '/assets/ui/results/results_btn_rematch.png';
+    const btnChangeArt =
+      UI_ASSETS['results_btn_change'] || '/assets/ui/results/results_btn_change.png';
+    const btnMenuArt =
+      UI_ASSETS['results_btn_menu'] || '/assets/ui/results/results_btn_menu.png';
+
+    const bannerTitle =
+      opts.outcome === 'VICTORY'
+        ? t('results.victory')
+        : opts.outcome === 'DEFEAT'
+        ? t('results.defeat')
+        : t('results.draw');
+
+    const accuracyText =
+      stats.totalQuestions > 0
+        ? `${stats.accuracyPercent}% (${stats.correctCount}/${stats.totalQuestions})`
+        : `0% (0/0)`;
+    const avgSpeedText =
+      stats.avgResponseSec !== null
+        ? `${stats.avgResponseSec.toFixed(1)}s`
+        : t('results.noData');
+    const damageText = formatDamageNumber(stats.totalDamageDealt);
+
+    const embersMarkup =
+      opts.outcome === 'VICTORY'
+        ? `<div class="t8r-embers" aria-hidden="true">${Array.from({ length: 16 }, (_, idx) => {
+            const leftPct = (idx * 6.4 + 2) % 96;
+            const dur = 3.2 + (idx % 5) * 0.7;
+            const delay = (idx % 6) * 0.45;
+            return `<span class="t8r-ember" style="left:${leftPct.toFixed(1)}%;animation-duration:${dur.toFixed(2)}s;animation-delay:-${delay.toFixed(2)}s"></span>`;
+          }).join('')}</div>`
+        : '';
+
+    const heroMarkup =
+      opts.outcome === 'DRAW'
+        ? `<div class="t8r-draw-pair">
+            <img src="${getCharacterSpriteUrl(opts.p1Cfg)}" alt="${this.escapeHtml(getCharName(opts.p1Cfg))}" />
+            <img class="is-right" src="${getCharacterSpriteUrl(opts.p2Cfg)}" alt="${this.escapeHtml(getCharName(opts.p2Cfg))}" />
+          </div>`
+        : `<img
+            class="t8r-hero-sprite ${opts.featuredCfg.isQuadruped ? 'is-quadruped' : ''}"
+            src="${getCharacterSpriteUrl(opts.featuredCfg)}"
+            alt="${this.escapeHtml(getCharName(opts.featuredCfg))}"
+          />`;
+
+    // Always ensure battle overlays are dismissed behind Post-Match freeze-frame
+    this.stageFrame.querySelector('#math-overlay')?.classList.remove('visible');
+    this.stageFrame.querySelector('#pause-modal')?.classList.remove('visible');
+    this.stageFrame.querySelector('#pause-moves-modal')?.classList.remove('visible');
+
+    const rematchBtnId = opts.isOnline ? 'btn-online-rematch' : 'btn-sum-rematch';
+    const changeBtnId = opts.isOnline ? 'btn-online-back-room' : 'btn-sum-select';
+    const menuBtnId = opts.isOnline ? 'btn-online-leave' : 'btn-sum-title';
+
+    modal.className = `t8r-backdrop visible ${outcomeClass}`;
+    modal.innerHTML = `
+      ${embersMarkup}
+      <div class="t8r-layout">
+        <!-- Left (~42%): Featured Full-Body Fighter -->
+        <div class="t8r-hero-col">
+          ${heroMarkup}
         </div>
-      </div>
 
-      <div class="summary-stats-grid">
-        <div class="summary-player-box">
-          <h3>P1 • ${this.escapeHtml(p1Name)}</h3>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p1.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p1.correctMathCount, acc: acc(p1) }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.fastCritCount }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.wrongMathCount }))}</strong></div>
+        <!-- Right (~58%): Banner, Score Strip, Stats + Rank Hex, 3 Actions -->
+        <div class="t8r-info-col">
+          <div class="t8r-banner" style="--banner-art:url('${bannerArt}')">
+            <h2 class="t8r-banner-title">${this.escapeHtml(bannerTitle)}</h2>
+          </div>
+
+          <div class="t8r-score-strip">
+            ${opts.myRounds} - ${opts.oppRounds} &nbsp;•&nbsp; ${this.escapeHtml(opts.subtitleHeroName)} &nbsp;•&nbsp; ${this.escapeHtml(opts.arenaName)}
+          </div>
+
+          <div class="t8r-stats-card">
+            <div class="t8r-stats-list">
+              <div class="t8r-stat-row">
+                <span class="t8r-stat-label">${this.escapeHtml(t('results.accuracy'))}</span>
+                <span class="t8r-stat-val is-cyan" id="t8r-stat-accuracy">${this.escapeHtml(accuracyText)}</span>
+              </div>
+              <div class="t8r-stat-row">
+                <span class="t8r-stat-label">${this.escapeHtml(t('results.crits'))}</span>
+                <span class="t8r-stat-val is-gold" id="t8r-stat-crits">${stats.critCount}</span>
+              </div>
+              <div class="t8r-stat-row">
+                <span class="t8r-stat-label">${this.escapeHtml(t('results.avgSpeed'))}</span>
+                <span class="t8r-stat-val" id="t8r-stat-speed">${this.escapeHtml(avgSpeedText)}</span>
+              </div>
+              <div class="t8r-stat-row">
+                <span class="t8r-stat-label">${this.escapeHtml(t('results.totalDamage'))}</span>
+                <span class="t8r-stat-val" id="t8r-stat-damage">${this.escapeHtml(damageText)}</span>
+              </div>
+            </div>
+
+            <div class="t8r-rank-col">
+              <span class="t8r-rank-caption">${this.escapeHtml(t('results.rank'))}</span>
+              <div
+                id="t8r-rank-hex"
+                class="t8r-rank-hex ${opts.skipStampDelay ? 'stamped' : ''}"
+                style="--rank-hex-art:url('${rankHexArt}');--rank-color:${rankColor}"
+              >
+                <span class="t8r-rank-letter">${stats.rank}</span>
+              </div>
+              <span class="t8r-rank-sub">${this.escapeHtml(t(rankSubKey))}</span>
+            </div>
+          </div>
+
+          <div class="t8r-actions">
+            <button id="${rematchBtnId}" class="t8r-btn" style="--btn-art:url('${btnRematchArt}')">
+              <span class="t8r-btn-main">${this.escapeHtml(t('results.rematch'))}</span>
+              ${opts.isOnline ? '<span class="t8r-btn-sub" id="t8r-rematch-sub"></span>' : ''}
+            </button>
+            <button id="${changeBtnId}" class="t8r-btn" style="--btn-art:url('${btnChangeArt}')">
+              <span class="t8r-btn-main">${this.escapeHtml(t('results.changeFighter'))}</span>
+            </button>
+            <button id="${menuBtnId}" class="t8r-btn" style="--btn-art:url('${btnMenuArt}')">
+              <span class="t8r-btn-main">${this.escapeHtml(t('results.mainMenu'))}</span>
+            </button>
+          </div>
         </div>
-
-        <div class="summary-player-box">
-          <h3>CPU • ${this.escapeHtml(p2Name)}</h3>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p2.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p2.correctMathCount, acc: acc(p2) }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.fastCritCount }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.wrongMathCount }))}</strong></div>
-        </div>
-      </div>
-
-      <div class="summary-actions">
-        <button id="btn-sum-rematch" class="btn-gold">${this.escapeHtml(t('summary.rematchOffline'))}</button>
-        <button id="btn-sum-select" class="btn-bronze">${this.escapeHtml(t('summary.changeFighter'))}</button>
-        <button id="btn-sum-title" class="btn-bronze">${this.escapeHtml(t('summary.mainMenu'))}</button>
       </div>
     `;
 
-    modal.classList.add('visible');
+    if (!opts.skipStampDelay) {
+      this.rankStampTimerId = window.setTimeout(() => {
+        this.rankStampTimerId = null;
+        const hex = this.stageFrame.querySelector('#t8r-rank-hex');
+        if (hex) {
+          hex.classList.add('stamped');
+          this.audio.playSfx('rank_stamp');
+        }
+      }, 220);
+    }
 
-    body.querySelector('#btn-sum-rematch')?.addEventListener('click', () => {
-      this.audio.playSfx('gong');
-      this.startBattle();
-    });
-    body.querySelector('#btn-sum-select')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.showSelectScreen();
-    });
-    body.querySelector('#btn-sum-title')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.showTitleScreen();
-    });
+    modal.querySelector(`#${rematchBtnId}`)?.addEventListener('click', opts.onRematch);
+    modal.querySelector(`#${changeBtnId}`)?.addEventListener('click', opts.onChangeFighter);
+    modal.querySelector(`#${menuBtnId}`)?.addEventListener('click', opts.onMainMenu);
   }
 
   // ===========================================================================
@@ -2115,183 +2745,31 @@ export class AppController {
     this.audio.playBgm(arenaCfg.bgmTrack);
     this.audio.playSfx('gong');
 
-    const lang = getLang();
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const roomCode = this.onlineRoom?.roomCode ?? '';
     const ping = this.formatPingBadgeText();
     const p1CharName = getCharName(p1Cfg);
     const p2CharName = getCharName(p2Cfg);
     const youTag = ` ${t('select.youTag')}`;
-    const orbSlots = (count: number) =>
-      Array.from({ length: count }, (_, idx) => `<div class="round-orb" data-orb="${idx}"></div>`).join('');
 
-    this.stageFrame.innerHTML = `
-      <div class="battle-screen">
-        <canvas id="battle-canvas" width="${CANVAS_W}" height="${CANVAS_H}"></canvas>
-
-        <!-- Bronze-Gold Top HUD with Online Player Names -->
-        <div class="battle-hud">
-          <!-- P1 HUD -->
-          <div class="hud-fighter p1">
-            <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p1Cfg)}" alt="${this.escapeHtml(p1CharName)}" />
-            </div>
-            <div class="hud-bars-col">
-              <div class="hud-name-row">
-                <span class="hud-name-label" id="p1-hud-name">
-                  ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? this.escapeHtml(youTag) : ''} • ${this.escapeHtml(p1CharName)}
-                </span>
-                <div class="round-orbs" id="p1-orbs">${orbSlots(info.roundsToWin)}</div>
-              </div>
-              <div class="hp-bar-wrap" id="p1-hp-wrap">
-                <div class="hp-track" id="p1-hp-track">
-                  <div class="hp-ghost-bar" id="p1-hp-ghost"></div>
-                  <div class="hp-fill-bar" id="p1-hp-fill"></div>
-                  <div class="hp-num" id="p1-hp-num">1000 / 1000</div>
-                </div>
-                <div class="hp-combo-loss" id="p1-hp-combo-loss"></div>
-                <div class="hp-delta-layer" id="p1-hp-delta-layer"></div>
-              </div>
-              <div class="sp-row">
-                <div class="sp-track">
-                  <div class="sp-fill-bar" id="p1-sp-fill"></div>
-                  <div class="sp-tick" style="left:25%"></div>
-                  <div class="sp-tick" style="left:50%"></div>
-                  <div class="sp-num" id="p1-sp-num">SP 0 / 100</div>
-                </div>
-                <div class="cd-pill ready" id="p1-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Center Round Timer -->
-          <div class="hud-timer-box">
-            <div class="timer-round-label" id="hud-round-label">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
-            <div class="timer-digits" id="hud-timer-digits">75</div>
-            <div class="timer-status-tag" id="hud-timer-status">${this.escapeHtml(t('battle.statusOnline'))}</div>
-          </div>
-
-          <!-- P2 HUD -->
-          <div class="hud-fighter p2">
-            <div class="hud-avatar-frame">
-              <img src="${getCharacterPortraitUrl(p2Cfg)}" alt="${this.escapeHtml(p2CharName)}" />
-            </div>
-            <div class="hud-bars-col">
-              <div class="hud-name-row">
-                <span class="hud-name-label" id="p2-hud-name">
-                  ${this.escapeHtml(p2CharName)} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? this.escapeHtml(youTag) : ''}
-                </span>
-                <div class="round-orbs" id="p2-orbs">${orbSlots(info.roundsToWin)}</div>
-              </div>
-              <div class="hp-bar-wrap" id="p2-hp-wrap">
-                <div class="hp-track" id="p2-hp-track">
-                  <div class="hp-ghost-bar" id="p2-hp-ghost"></div>
-                  <div class="hp-fill-bar" id="p2-hp-fill"></div>
-                  <div class="hp-num" id="p2-hp-num">1000 / 1000</div>
-                </div>
-                <div class="hp-combo-loss" id="p2-hp-combo-loss"></div>
-                <div class="hp-delta-layer" id="p2-hp-delta-layer"></div>
-              </div>
-              <div class="sp-row">
-                <div class="sp-track">
-                  <div class="sp-fill-bar" id="p2-sp-fill"></div>
-                  <div class="sp-tick" style="right:25%"></div>
-                  <div class="sp-tick" style="right:50%"></div>
-                  <div class="sp-num" id="p2-sp-num">SP 0 / 100</div>
-                </div>
-                <div class="cd-pill ready" id="p2-cd-pill">${this.escapeHtml(t('battle.chargeSp'))}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Online Ping Pill & Utility Buttons -->
-        <div class="hud-utils online-hud-utils">
-          <div id="online-ping-badge" class="${ping.cls}">${ping.label}</div>
-          ${roomCode ? `<div class="online-room-chip" id="online-room-chip">${this.escapeHtml(t('online.roomChip', { code: roomCode }))}</div>` : ''}
-          <button id="btn-hud-lang" class="btn-bronze hud-util-btn" style="width:auto;padding:0 8px;font-size:11px" title="${this.escapeHtml(t('menu.langSwitchTitle'))}">${lang.toUpperCase()}</button>
-          <button id="btn-hud-mute" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.muteTitle'))}">${this.audio.muted ? '🔇' : '🔊'}</button>
-          <button id="btn-online-leave-battle" class="btn-bronze hud-util-btn" title="${this.escapeHtml(t('battle.leaveOnlineTitle'))}">🚪</button>
-        </div>
-
-        <!-- Punish Window, Non-Intrusive Opponent-Math Pill & Round Center Callout -->
-        <div id="punish-banner" class="punish-banner">${this.escapeHtml(t('battle.punishBanner'))}</div>
-        <div id="opponent-math-pill" class="opponent-math-pill"></div>
-        <div id="round-banner" class="round-center-banner">${this.escapeHtml(t('battle.round', { n: 1 }))}</div>
-
-        <!-- CHEAT-PROOF ONLINE MATH OVERLAY (STRICTLY ONLY SHOWN FOR YOUR OWN TURN!) -->
-        <div id="math-overlay" class="math-overlay" role="dialog" aria-label="${this.escapeHtml(t('math.dialogAria'))}">
-          <div class="math-header">
-            <div id="math-tier-badge" class="math-tier-badge"></div>
-            <button id="btn-math-cancel" class="btn-math-cancel">${this.escapeHtml(t('math.cancelBtn'))}</button>
-          </div>
-          <div id="math-action-sub" class="math-action-sub"></div>
-          <div class="math-timer-track">
-            <div id="math-timer-fill" class="math-timer-fill"></div>
-            <div class="math-crit-marker" title="${this.escapeHtml(t('math.critMarkerTitle'))}"></div>
-          </div>
-          <div class="math-timer-labels">
-            <span id="math-time-left">6.0s</span>
-            <span id="math-crit-hint"></span>
-          </div>
-          <div id="math-anti-guess" class="math-anti-guess-bar"></div>
-          <div id="math-equation" class="math-equation-box">...</div>
-          <div id="math-choices" class="math-choices-grid"></div>
-          <div id="math-ai-notice" class="math-ai-notice" style="display:none"></div>
-        </div>
-
-        <!-- Bottom Online Tactical Telemetry Bar -->
-        <div class="ai-telemetry-bar" id="ai-telemetry-bar">
-          <div class="ai-telemetry-side p1">
-            <div class="ai-tag" id="p1-ai-tag">⚔ ${this.escapeHtml(p1CharName.toUpperCase())} • ${this.escapeHtml(info.p1Name)}${yourSlot === 0 ? this.escapeHtml(youTag) : ''}</div>
-            <div class="ai-intent-text" id="p1-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang áp sát mục tiêu'))}</div>
-            <div class="ai-plan-pill" id="p1-ai-plan"></div>
-          </div>
-
-          <div class="ai-telemetry-center">
-            <div class="ai-mode-badge" id="ai-mode-badge">${this.escapeHtml(t('battle.telemetryModeOnline'))}</div>
-            <div class="ai-mode-hint" id="ai-mode-hint">${this.escapeHtml(t('battle.telemetryHintOnline'))}</div>
-          </div>
-
-          <div class="ai-telemetry-side p2">
-            <div class="ai-tag p2-tag" id="p2-ai-tag">⚔ ${this.escapeHtml(p2CharName.toUpperCase())} • ${this.escapeHtml(info.p2Name)}${yourSlot === 1 ? this.escapeHtml(youTag) : ''}</div>
-            <div class="ai-intent-text" id="p2-ai-intent">${this.escapeHtml(localizeRuntimeText('Đang quan sát'))}</div>
-            <div class="ai-plan-pill" id="p2-ai-plan"></div>
-          </div>
-        </div>
-
-        <!-- Online Match Summary Modal -->
-        <div id="summary-modal" class="modal-backdrop">
-          <div id="summary-card-body" class="bronze-panel summary-card"></div>
-        </div>
-
-        <!-- Opponent Disconnected Modal -->
-        <div id="disconnect-modal" class="modal-backdrop">
-          <div id="disconnect-card-body" class="bronze-panel summary-card" style="width:480px"></div>
-        </div>
-      </div>
-    `;
+    this.stageFrame.innerHTML = this.buildBattleScreenMarkup({
+      isOnline: true,
+      p1Cfg,
+      p2Cfg,
+      p1HudName: `${info.p1Name}${yourSlot === 0 ? youTag : ''} • ${p1CharName}`,
+      p2HudName: `${p2CharName} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`,
+      p1BottomTag: `${p1CharName.toUpperCase()} • ${info.p1Name}${yourSlot === 0 ? youTag : ''}`,
+      p2BottomTag: `${p2CharName.toUpperCase()} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`,
+      roundsToWin: info.roundsToWin,
+      initialStatusText: t('battle.statusOnline'),
+      roomCode,
+      pingBadge: ping,
+    });
 
     this.canvas = this.stageFrame.querySelector('#battle-canvas') as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d')!;
 
-    this.stageFrame.querySelector('#btn-hud-lang')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      toggleLang();
-    });
-    this.stageFrame.querySelector('#btn-hud-mute')?.addEventListener('click', (e) => {
-      const m = this.audio.toggleMute();
-      (e.currentTarget as HTMLElement).textContent = m ? '🔇' : '🔊';
-    });
-    this.stageFrame.querySelector('#btn-online-leave-battle')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.onlineClient.leaveRoom();
-      this.onlineRoom = null;
-      this.showOnlineHub();
-    });
-    this.stageFrame.querySelector('#btn-math-cancel')?.addEventListener('click', () => {
-      this.handleMathCancelClick();
-    });
+    this.wireBattleShellUtilityButtons(true);
 
     this.lastFrameTs = performance.now();
     this.rafId = requestAnimationFrame((ts) => this.onlineLoop(ts));
@@ -2314,20 +2792,29 @@ export class AppController {
     setText('#p1-hud-name', `${info.p1Name}${yourSlot === 0 ? youTag : ''} • ${p1CharName}`);
     setText('#p2-hud-name', `${p2CharName} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`);
     if (roomCode) setText('#online-room-chip', t('online.roomChip', { code: roomCode }));
-    setText('#btn-hud-lang', getLang().toUpperCase());
     setText('#punish-banner', t('battle.punishBanner'));
     setText('#btn-math-cancel', t('math.cancelBtn'));
-    setText('#p1-ai-tag', `⚔ ${p1CharName.toUpperCase()} • ${info.p1Name}${yourSlot === 0 ? youTag : ''}`);
-    setText('#p2-ai-tag', `⚔ ${p2CharName.toUpperCase()} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`);
-    setText('#ai-mode-badge', t('battle.telemetryModeOnline'));
-    setText('#ai-mode-hint', t('battle.telemetryHintOnline'));
+    setText('#p1-ai-tag', `${p1CharName.toUpperCase()} • ${info.p1Name}${yourSlot === 0 ? youTag : ''}`);
+    setText('#p2-ai-tag', `${p2CharName.toUpperCase()} • ${info.p2Name}${yourSlot === 1 ? youTag : ''}`);
+    setText('#ai-mode-badge', t('battle.gateCenterBadge'));
+
+    const muteBtn = this.stageFrame.querySelector('#btn-hud-mute');
+    if (muteBtn) muteBtn.setAttribute('title', t('battle.muteTitle'));
+    const pauseBtn = this.stageFrame.querySelector('#btn-hud-pause');
+    if (pauseBtn) pauseBtn.setAttribute('title', t('battle.pauseTitle'));
 
     this.updateOnlineConnectionBadges();
+    if (this.onlinePauseOpen) {
+      this.renderPauseOverlay();
+    }
+    if (this.pauseMovesetOpen) {
+      this.openInBattleMoveset();
+    }
     if (this.onlineMathPrompt) {
       this.syncOnlineMathOverlay(this.onlineMathPrompt);
     }
     if (this.onlineMatchWinner !== null && this.onlineMatchEndFighters) {
-      this.showOnlineMatchSummaryModal(this.onlineMatchWinner, this.onlineMatchEndFighters);
+      this.showOnlineMatchSummaryModal(this.onlineMatchWinner, this.onlineMatchEndFighters, true);
     }
     this.syncOnlineBattleHud();
   }
@@ -2531,7 +3018,7 @@ export class AppController {
           <button class="math-choice-btn" data-choice-key="${ch.key}">
             <span class="choice-key-badge">${ch.key}</span>
             <span class="choice-value">${ch.label}</span>
-            <span style="margin-left:auto;font-size:11px;color:#9d8b70">[${keyHints[idx]}]</span>
+            <span class="choice-shortcut-tag">[${keyHints[idx]}]</span>
           </button>
         `
         )
@@ -2576,6 +3063,8 @@ export class AppController {
         btn.classList.add(res.outcome === 'FAST_CORRECT' ? 'res-fast' : 'res-correct');
       } else if (k === pickedKey && res.outcome === 'WRONG') {
         btn.classList.add('res-wrong');
+      } else {
+        btn.classList.add('res-dimmed');
       }
     });
 
@@ -2609,8 +3098,8 @@ export class AppController {
 
     if (fill) {
       fill.style.width = `${pct.toFixed(1)}%`;
-      fill.classList.toggle('normal-zone', pct <= 50 && pct > 22);
-      fill.classList.toggle('danger-zone', pct <= 22);
+      fill.classList.toggle('normal-zone', pct <= 50 && pct > 25);
+      fill.classList.toggle('danger-zone', pct <= 25);
     }
     if (leftText) {
       leftText.textContent = `${remaining.toFixed(1)}s / ${prompt.timeLimitSec}s`;
@@ -2836,82 +3325,70 @@ export class AppController {
 
   private showOnlineMatchSummaryModal(
     winnerIdx: 0 | 1,
-    fighters: [NetFighterState, NetFighterState]
+    fighters: [NetFighterState, NetFighterState],
+    skipStampDelay = false
   ): void {
-    const modal = this.stageFrame.querySelector('#summary-modal') as HTMLElement | null;
-    const body = this.stageFrame.querySelector('#summary-card-body') as HTMLElement | null;
-    if (!modal || !body || !this.onlineMatchInfo) return;
+    if (!this.onlineMatchInfo) return;
 
     const info = this.onlineMatchInfo;
     const yourSlot = this.onlineRoom?.yourSlot ?? 0;
     const [p1, p2] = fighters;
     const p1Cfg = ROSTER_MAP[p1.charId];
     const p2Cfg = ROSTER_MAP[p2.charId];
+    const myFighter = fighters[yourSlot];
+    const oppFighter = fighters[1 - yourSlot];
     const winnerCfg = winnerIdx === 0 ? p1Cfg : p2Cfg;
     const winnerPlayerName = winnerIdx === 0 ? info.p1Name : info.p2Name;
-    const youWon = winnerIdx === yourSlot;
-    const p1CharName = getCharName(p1Cfg);
-    const p2CharName = getCharName(p2Cfg);
     const winnerCharName = getCharName(winnerCfg);
     const arenaName = getArenaName(ARENA_MAP[info.arenaId]);
 
-    const acc = (f: NetFighterState) => {
-      const total = f.correctMathCount + f.wrongMathCount;
-      return total === 0 ? '—' : `${Math.round((f.correctMathCount / total) * 100)}%`;
-    };
+    const outcome: PostMatchOutcome =
+      p1.roundsWon === p2.roundsWon && p1.hp === p2.hp
+        ? 'DRAW'
+        : winnerIdx === yourSlot
+        ? 'VICTORY'
+        : 'DEFEAT';
 
-    body.innerHTML = `
-      <div class="summary-header">
-        <img class="summary-winner-portrait" src="${getCharacterPortraitUrl(winnerCfg)}" alt="${this.escapeHtml(winnerCharName)}" />
-        <div class="summary-title-col">
-          <div class="summary-kicker">${this.escapeHtml(youWon ? t('summary.victoryOnline') : t('summary.defeatOnline'))}</div>
-          <h2 class="summary-title">${this.escapeHtml(winnerPlayerName)} • ${this.escapeHtml(winnerCharName)}</h2>
-          <div class="summary-score">${this.escapeHtml(t('summary.scoreLine', { p1: p1.roundsWon, p2: p2.roundsWon, arena: arenaName }))}</div>
-        </div>
-      </div>
+    this.renderPostMatchScreen({
+      isOnline: true,
+      outcome,
+      myRounds: myFighter.roundsWon,
+      oppRounds: oppFighter.roundsWon,
+      featuredCfg: winnerCfg,
+      p1Cfg,
+      p2Cfg,
+      subtitleHeroName: `${winnerPlayerName} • ${winnerCharName}`,
+      arenaName,
+      playerStats: {
+        correctMathCount: myFighter.correctMathCount,
+        wrongMathCount: myFighter.wrongMathCount,
+        fastCritCount: myFighter.fastCritCount,
+        totalMathResponseSec: myFighter.totalMathResponseSec ?? 0,
+        answeredMathCount: myFighter.answeredMathCount ?? 0,
+        totalDamageDealt: myFighter.totalDamageDealt,
+      },
+      skipStampDelay,
+      onRematch: () => {
+        this.audio.playSfx('gong');
+        this.onlineClient.requestRematch();
+      },
+      onChangeFighter: () => {
+        this.audio.playSfx('ui_click');
+        if (this.onlineRoom) {
+          this.showOnlineRoom();
+        } else {
+          this.showOnlineHub();
+        }
+      },
+      onMainMenu: () => {
+        this.audio.playSfx('ui_click');
+        this.onlineClient.leaveRoom();
+        this.onlineRoom = null;
+        this.showTitleScreen();
+      },
+    });
 
-      <div class="summary-stats-grid">
-        <div class="summary-player-box">
-          <h3>P1 • ${this.escapeHtml(info.p1Name)} (${this.escapeHtml(p1CharName)})</h3>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p1.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p1.correctMathCount, acc: acc(p1) }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.fastCritCount }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p1.wrongMathCount }))}</strong></div>
-        </div>
-
-        <div class="summary-player-box">
-          <h3>P2 • ${this.escapeHtml(info.p2Name)} (${this.escapeHtml(p2CharName)})</h3>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.totalDmg'))}</span><strong>${p2.totalDamageDealt}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.correctMath'))}</span><strong>${this.escapeHtml(t('summary.correctCount', { count: p2.correctMathCount, acc: acc(p2) }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.fastCrit'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.fastCritCount }))}</strong></div>
-          <div class="summary-stat-line"><span>${this.escapeHtml(t('summary.wrongMath'))}</span><strong>${this.escapeHtml(t('summary.times', { count: p2.wrongMathCount }))}</strong></div>
-        </div>
-      </div>
-
-      <div class="summary-actions">
-        <button id="btn-online-rematch" class="btn-gold">${this.escapeHtml(t('summary.rematchOnline', { count: 0 }))}</button>
-        <button id="btn-online-back-room" class="btn-bronze">${this.escapeHtml(t('summary.backToRoom'))}</button>
-        <button id="btn-online-leave" class="btn-bronze">${this.escapeHtml(t('summary.leaveRoom'))}</button>
-      </div>
-    `;
-
-    modal.classList.add('visible');
     this.refreshOnlineRematchButton();
-
-    body.querySelector('#btn-online-rematch')?.addEventListener('click', () => {
-      this.audio.playSfx('gong');
-      this.onlineClient.requestRematch();
-    });
-    body.querySelector('#btn-online-back-room')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.showOnlineRoom();
-    });
-    body.querySelector('#btn-online-leave')?.addEventListener('click', () => {
-      this.audio.playSfx('ui_click');
-      this.onlineClient.leaveRoom();
-      this.onlineRoom = null;
-      this.showOnlineHub();
-    });
   }
 
   private refreshOnlineRematchButton(): void {
@@ -2920,9 +3397,20 @@ export class AppController {
     const votes = this.onlineRoom.rematchVotes;
     const count = (votes[0] ? 1 : 0) + (votes[1] ? 1 : 0);
     const myVote = votes[this.onlineRoom.yourSlot];
-    btn.textContent = myVote
-      ? t('summary.waitingRematchOnline', { count })
-      : t('summary.rematchOnline', { count });
+    const mainSpan = btn.querySelector('.t8r-btn-main') as HTMLElement | null;
+    const subSpan = btn.querySelector('#t8r-rematch-sub') as HTMLElement | null;
+    if (mainSpan && subSpan) {
+      mainSpan.textContent = t('results.rematch');
+      subSpan.textContent = myVote
+        ? t('results.waitingRematch', { count })
+        : count > 0
+        ? t('results.readyRematch', { count })
+        : '';
+    } else {
+      btn.textContent = myVote
+        ? t('results.waitingRematch', { count })
+        : t('results.readyRematch', { count });
+    }
     btn.disabled = myVote;
   }
 

@@ -162,4 +162,62 @@ describe('AudioEngine (9 Mastered Google Drive BGM Tracks)', () => {
     audio.stopBgm();
     expect(audio.getCurrentTrackTitle()).toBe('');
   });
+
+  it('persists and clamps BGM and SFX volumes to localStorage and applies BGM scaling live', () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      length: 0,
+      key: () => null,
+    };
+    const origStorage = (globalThis as unknown as { localStorage?: unknown }).localStorage;
+    (globalThis as unknown as { localStorage: typeof mockStorage }).localStorage = mockStorage;
+
+    const created: MockAudioElement[] = [];
+    (globalThis as unknown as { Audio: unknown }).Audio = class extends MockAudioElement {
+      constructor(src: string) {
+        super(src);
+        created.push(this);
+      }
+    };
+
+    try {
+      const audio = new AudioEngine();
+      audio.playBgm('menu');
+      expect(audio.getBgmVolumePct()).toBe(65);
+      expect(audio.getSfxVolumePct()).toBe(70);
+
+      audio.setBgmVolumePct(50);
+      audio.setSfxVolumePct(35);
+      expect(store.get('game_bgm_volume')).toBe('50');
+      expect(store.get('game_sfx_volume')).toBe('35');
+      expect(created[0].volume).toBeCloseTo(0.68 * 0.5, 3);
+
+      // Clamping out-of-range inputs
+      audio.setBgmVolumePct(180);
+      expect(audio.getBgmVolumePct()).toBe(100);
+      audio.setSfxVolumePct(-20);
+      expect(audio.getSfxVolumePct()).toBe(0);
+
+      // Reloading a new AudioEngine reads persisted values
+      store.set('game_bgm_volume', '72');
+      store.set('game_sfx_volume', '64');
+      const reloaded = new AudioEngine();
+      expect(reloaded.getBgmVolumePct()).toBe(72);
+      expect(reloaded.getSfxVolumePct()).toBe(64);
+    } finally {
+      if (origStorage === undefined) {
+        delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
+      } else {
+        (globalThis as unknown as { localStorage: unknown }).localStorage = origStorage;
+      }
+    }
+  });
 });

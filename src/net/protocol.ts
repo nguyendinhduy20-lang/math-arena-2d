@@ -56,6 +56,8 @@ export interface NetFighterState {
   correctMathCount: number;
   fastCritCount: number;
   wrongMathCount: number;
+  totalMathResponseSec?: number;
+  answeredMathCount?: number;
 }
 
 export type NetBattleEvent =

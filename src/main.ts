@@ -1,9 +1,26 @@
+import '@fontsource/chakra-petch/latin-600.css';
+import '@fontsource/chakra-petch/latin-700.css';
+import '@fontsource/chakra-petch/latin-700-italic.css';
+import '@fontsource/chakra-petch/vietnamese-600.css';
+import '@fontsource/chakra-petch/vietnamese-700.css';
+import '@fontsource/chakra-petch/vietnamese-700-italic.css';
+import '@fontsource/be-vietnam-pro/latin-600.css';
+import '@fontsource/be-vietnam-pro/latin-700.css';
+import '@fontsource/be-vietnam-pro/latin-800.css';
+import '@fontsource/be-vietnam-pro/latin-800-italic.css';
+import '@fontsource/be-vietnam-pro/latin-900-italic.css';
+import '@fontsource/be-vietnam-pro/vietnamese-600.css';
+import '@fontsource/be-vietnam-pro/vietnamese-700.css';
+import '@fontsource/be-vietnam-pro/vietnamese-800.css';
+import '@fontsource/be-vietnam-pro/vietnamese-800-italic.css';
+import '@fontsource/be-vietnam-pro/vietnamese-900-italic.css';
 import './style.css';
 import { AppController } from './ui/AppController';
 
 declare global {
   interface Window {
     __MATH_ARENA_BOOTED__?: boolean;
+    __MATH_ARENA_APP__?: AppController;
     __bootDiag?: (title: string, extra?: string) => void;
   }
 }
@@ -16,7 +33,10 @@ if (!appRoot) {
 let controller: AppController | null = null;
 try {
   controller = new AppController(appRoot);
+  window.__MATH_ARENA_APP__ = controller;
   window.__MATH_ARENA_BOOTED__ = true;
+  const bootDiagEl = document.getElementById('boot-diag');
+  if (bootDiagEl) bootDiagEl.style.display = 'none';
 } catch (err) {
   const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
   console.error('[MATH-ARENA] Boot failed', err);

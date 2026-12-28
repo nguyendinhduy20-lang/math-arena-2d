@@ -300,6 +300,8 @@ export interface FighterRuntime {
   correctMathCount: number;
   fastCritCount: number;
   wrongMathCount: number;
+  totalMathResponseSec: number;
+  answeredMathCount: number;
   totalDamageDealt: number;
   roundsWon: number;
   afterimages: Array<{ x: number; y: number; facing: 1 | -1; alpha: number; tint: string }>;

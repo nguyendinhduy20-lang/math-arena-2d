@@ -6,47 +6,46 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#140f0a" />
+    <meta name="theme-color" content="#070a10" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta
       name="description"
-      content="Game đối kháng 2D thời gian thực kết hợp giải toán trắc nghiệm 4 đáp án — 20+ tướng đa vũ trụ, 3 sân đấu Parallax, 100% Offline 60 FPS."
+      content="Game đối kháng 2D thời gian thực kết hợp giải toán trắc nghiệm 4 đáp án — 43 tướng, 11 sân đấu Parallax, Offline 60 FPS & Online PvP."
     />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2319130e' stroke='%23dfb457' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23fae39d' font-family='serif' font-weight='bold'%3E%E2%9A%94%3C/text%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <title>Đấu Trường Toán Chiến 2D — Real-Time Math Fighter</title>
   </head>
   <body>
     <style>
       #boot-splash {
         position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 14px; background: radial-gradient(circle at center, #2a1d12 0%, #0a0705 100%); color: #fae39d;
-        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: center; z-index: 9000; padding: 20px;
+        gap: 14px; background: radial-gradient(circle at 25% 50%, rgba(0, 184, 255, 0.14) 0%, transparent 45%), radial-gradient(circle at 75% 50%, rgba(230, 25, 46, 0.16) 0%, transparent 45%), #070a10; color: #f3f7ff;
+        font-family: 'Chakra Petch', 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: center; z-index: 9000; padding: 20px;
       }
-      #boot-splash h1 { margin: 0; font-family: Georgia, serif; font-size: clamp(22px, 5vw, 44px); letter-spacing: 1px; }
-      #boot-splash .bs-bar { width: min(70vw, 420px); height: 10px; border: 1px solid #b8862f; border-radius: 6px; overflow: hidden; background: #1a120b; }
-      #boot-splash .bs-fill { height: 100%; width: 30%; background: linear-gradient(90deg, #8a5a1c, #fae39d, #8a5a1c); animation: bsMove 1.2s linear infinite; }
+      #boot-splash .bs-icon { width: 84px; height: 84px; border-radius: 14px; border: 1.5px solid rgba(176, 198, 224, 0.42); box-shadow: 0 0 26px rgba(0, 184, 255, 0.35), 0 0 26px rgba(230, 25, 46, 0.32); }
+      #boot-splash h1 { margin: 0; font-size: clamp(22px, 4.6vw, 40px); font-style: italic; font-weight: 800; letter-spacing: 0.08em; }
+      #boot-splash .bs-bar { width: min(70vw, 420px); height: 8px; border: 1px solid rgba(164, 188, 218, 0.45); border-radius: 3px; overflow: hidden; background: #0c111b; }
+      #boot-splash .bs-fill { height: 100%; width: 32%; background: linear-gradient(90deg, #00b8ff, #ffae00, #e6192e); animation: bsMove 1.1s linear infinite; }
       @keyframes bsMove { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-      #boot-splash .bs-status { font-size: 14px; color: #e8d8b8; max-width: 640px; line-height: 1.45; }
+      #boot-splash .bs-status { font-size: 13.5px; color: #c7d5e8; max-width: 640px; line-height: 1.45; }
       #boot-diag {
         display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 720px);
-        max-height: 86vh; overflow: auto; z-index: 10000; background: #1b120b; border: 2px solid #d9a441; border-radius: 12px;
-        color: #f5e7c8; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 16px 18px; box-shadow: 0 0 40px #000;
+        max-height: 86vh; overflow: auto; z-index: 10000; background: #0b1019; border: 2px solid #00b8ff; border-radius: 8px;
+        color: #e6eefb; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 16px 18px; box-shadow: 0 0 40px #000;
       }
-      #boot-diag b { color: #ffcf6b; font-family: system-ui, sans-serif; font-size: 15px; }
+      #boot-diag b { color: #ffae00; font-family: system-ui, sans-serif; font-size: 15px; }
       #boot-diag pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0; color: #ffb4a8; }
-      #boot-diag button { margin-top: 8px; padding: 8px 16px; border-radius: 8px; border: 1px solid #d9a441; background: #3a2612; color: #fae39d; font-weight: 700; cursor: pointer; }
+      #boot-diag button { margin-top: 8px; padding: 8px 16px; border-radius: 4px; border: 1px solid #00b8ff; background: #12243a; color: #e8f6ff; font-weight: 800; cursor: pointer; }
     </style>
     <div id="app" role="application" aria-label="Đấu Trường Toán Chiến 2D">
       <div id="boot-splash">
-        <h1>⚔ ĐẤU TRƯỜNG TOÁN CHIẾN 2D</h1>
+        <img class="bs-icon" src="/icon-192.png" alt="Math Combat Arena 2D" />
+        <h1>ĐẤU TRƯỜNG TOÁN CHIẾN 2D</h1>
         <div class="bs-bar"><div class="bs-fill"></div></div>
-        <div class="bs-status" id="boot-status">Đang tải dữ liệu trò chơi (≈3 MB hình ảnh tướng & sân đấu)…</div>
+        <div class="bs-status" id="boot-status">Đang tải dữ liệu trò chơi (43 chiến binh &amp; 11 sàn đấu)…</div>
       </div>
     </div>
     <div id="boot-diag" role="alert"></div>

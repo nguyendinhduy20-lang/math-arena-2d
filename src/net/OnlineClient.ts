@@ -955,6 +955,8 @@ export class OnlineBattleMirror {
       correctMathCount: 0,
       fastCritCount: 0,
       wrongMathCount: 0,
+      totalMathResponseSec: 0,
+      answeredMathCount: 0,
       totalDamageDealt: 0,
       roundsWon: 0,
       afterimages: [],
@@ -1007,6 +1009,8 @@ export class OnlineBattleMirror {
       dst.correctMathCount = src.correctMathCount;
       dst.fastCritCount = src.fastCritCount;
       dst.wrongMathCount = src.wrongMathCount;
+      dst.totalMathResponseSec = src.totalMathResponseSec ?? 0;
+      dst.answeredMathCount = src.answeredMathCount ?? 0;
     }
 
     this.projectiles = snap.projectiles.map((p) => ({ ...p }));

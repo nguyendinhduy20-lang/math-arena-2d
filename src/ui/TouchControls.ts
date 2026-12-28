@@ -4,14 +4,15 @@ export interface InputCallbacks {
   onMathKey?: (key: ChoiceKey) => void;
   onMathCancel?: () => void;
   onPause?: () => void;
+  onEscape?: () => void;
 }
 
 /**
  * Keyboard shortcut bridge for Math-Gated Autonomous Combat (Offline AI & Online PvP).
  * Players strictly decide & solve Math Prompts via touch tap or main keyboard shortcuts:
  * - Math Choices: 1 / 2 / 3 / 4 (or A / B / C / D)
- * - Decline / Skip Move: Escape
- * - Pause (Offline): P
+ * - Escape: Close/Toggle Pause or Decline active Math Prompt
+ * - Pause: P
  */
 export class TouchControls {
   private callbacks: InputCallbacks;
@@ -50,7 +51,11 @@ export class TouchControls {
         this.callbacks.onMathKey?.('D');
         break;
       case 'Escape':
-        this.callbacks.onMathCancel?.();
+        if (this.callbacks.onEscape) {
+          this.callbacks.onEscape();
+        } else {
+          this.callbacks.onMathCancel?.();
+        }
         break;
       case 'KeyP':
         this.callbacks.onPause?.();

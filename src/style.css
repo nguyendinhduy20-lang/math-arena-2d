@@ -29,9 +29,17 @@
   --err-red: #ef4444;
   --cancel-slate: #94a3b8;
 
-  --font-display: 'Palatino Linotype', 'Book Antiqua', Georgia, 'Times New Roman', serif;
-  --font-ui: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  --font-math: 'Segoe UI', 'Trebuchet MS', system-ui, sans-serif;
+  --t8-blue: #00b8ff;
+  --t8-red: #e6192e;
+  --t8-gold: #ffae00;
+  --t8-steel: #9ba8ba;
+  --t8-carbon: #0b0f17;
+  --t8-clip-panel: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
+  --t8-clip-btn: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+
+  --font-display: 'Chakra Petch', 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Be Vietnam Pro', 'Chakra Petch', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-math: 'Chakra Petch', 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
 }
 
 *,
@@ -2159,8 +2167,7 @@ body {
   position: absolute;
   inset: 0;
   z-index: 40;
-  background: rgba(8, 6, 4, 0.78);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 8, 13, 0.74);
   display: none;
   align-items: center;
   justify-content: center;
@@ -4680,3 +4687,1625 @@ body {
 
 
 
+
+
+/* ============================================================================
+   TEKKEN 8 COMBAT UI OVERHAUL (v1.5.0)
+   Battle HUD • Math Execution Gate • Pause Overlay • Post-Match Results
+   60 FPS GPU-Only Overlays (Zero heavy backdrop-filter: blur over live Canvas)
+   ============================================================================ */
+
+/* ----- 1. TOP BATTLE HUD (Electric Blue P1 vs Blazing Crimson P2/CPU) ----- */
+.battle-screen .battle-hud {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 14;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.battle-screen .hud-fighter {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.battle-screen .hud-fighter.p2 {
+  flex-direction: row-reverse;
+}
+
+/* Chamfered Brushed-Steel Portrait Frames */
+.battle-screen .hud-avatar-frame {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 0;
+  border: none;
+  padding: 3px;
+  background: linear-gradient(135deg, #c8d6e8 0%, #4d5a6c 48%, #8f9fb3 100%);
+  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+  box-shadow: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.85));
+}
+
+.battle-screen .hud-fighter.p1 .hud-avatar-frame {
+  background: linear-gradient(135deg, #63e6ff 0%, #0088d6 45%, #849bb3 100%);
+  filter: drop-shadow(0 0 10px rgba(0, 184, 255, 0.52)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.88));
+}
+
+.battle-screen .hud-fighter.p2 .hud-avatar-frame {
+  background: linear-gradient(135deg, #ff7070 0%, #c8192b 45%, #8c7075 100%);
+  filter: drop-shadow(0 0 10px rgba(230, 25, 46, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.88));
+}
+
+.battle-screen .hud-avatar-inner {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 35%, #1d2534 0%, #090d14 100%);
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.battle-screen .hud-avatar-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.battle-screen .hud-bars-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 1px;
+}
+
+/* Fighter Name Plate Row */
+.battle-screen .hud-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.battle-screen .hud-fighter.p2 .hud-name-row {
+  flex-direction: row-reverse;
+}
+
+.battle-screen .hud-name-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px 16px 2px 12px;
+  background: linear-gradient(90deg, rgba(11, 16, 26, 0.92) 0%, rgba(20, 28, 42, 0.82) 78%, rgba(11, 16, 26, 0.55) 100%);
+  border-top: 1.5px solid rgba(176, 194, 218, 0.55);
+  border-bottom: 1px solid rgba(0, 184, 255, 0.5);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+}
+
+.battle-screen .hud-fighter.p2 .hud-name-plate {
+  padding: 2px 12px 2px 16px;
+  background: linear-gradient(270deg, rgba(22, 11, 15, 0.92) 0%, rgba(38, 17, 23, 0.82) 78%, rgba(22, 11, 15, 0.55) 100%);
+  border-bottom: 1px solid rgba(230, 25, 46, 0.58);
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.battle-screen .hud-name-label {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: #f4f8ff;
+  background: none;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.battle-screen .hud-name-slashes {
+  display: inline-flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.battle-screen .hud-name-slashes i {
+  display: block;
+  width: 6px;
+  height: 9px;
+  transform: skewX(-24deg);
+  background: linear-gradient(180deg, #9beeff 0%, #0088d6 100%);
+  box-shadow: 0 0 6px rgba(0, 184, 255, 0.65);
+}
+
+.battle-screen .hud-fighter.p2 .hud-name-slashes i {
+  transform: skewX(24deg);
+  background: linear-gradient(180deg, #ff9999 0%, #e6192e 100%);
+  box-shadow: 0 0 6px rgba(230, 25, 46, 0.65);
+}
+
+/* Slanted Tekken 8 HP Gauge */
+.battle-screen .hp-bar-wrap {
+  position: relative;
+  overflow: visible;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.85));
+}
+
+.battle-screen .hp-track {
+  position: relative;
+  height: 25px;
+  border-radius: 0;
+  border: none;
+  background: linear-gradient(180deg, #101622 0%, #070a10 100%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+
+.battle-screen .hud-fighter.p1 .hp-track {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(135, 225, 255, 0.55),
+    inset 0 -2px 0 rgba(0, 130, 210, 0.72),
+    inset 3px 0 0 rgba(0, 184, 255, 0.75);
+}
+
+.battle-screen .hud-fighter.p2 .hp-track {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 165, 130, 0.55),
+    inset 0 -2px 0 rgba(200, 22, 38, 0.78),
+    inset -3px 0 0 rgba(230, 25, 46, 0.8);
+}
+
+.battle-screen .hud-fighter.p1 .hp-ghost-bar {
+  background: linear-gradient(90deg, #a61420 0%, #e62730 70%, #ff5a45 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 180, 160, 0.45);
+}
+
+.battle-screen .hud-fighter.p2 .hp-ghost-bar {
+  background: linear-gradient(270deg, #ffdd7a 0%, #fff4c2 100%);
+}
+
+.battle-screen .hud-fighter.p1 .hp-fill-bar {
+  background: linear-gradient(90deg, #004e9e 0%, #0095e8 54%, #35d6ff 86%, #9ef8ff 100%);
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.35), inset 0 -2px 4px rgba(0, 35, 85, 0.6);
+}
+
+.battle-screen .hud-fighter.p2 .hp-fill-bar {
+  background: linear-gradient(270deg, #9b0c1c 0%, #d91c2b 42%, #f45b1e 76%, #ffba24 100%);
+  box-shadow: inset 0 2px 2px rgba(255, 235, 185, 0.38), inset 0 -2px 4px rgba(70, 5, 12, 0.65);
+}
+
+.battle-screen .hp-fill-bar.low {
+  background: linear-gradient(90deg, #a60a1c 0%, #ff2b3a 55%, #ff9922 100%) !important;
+  animation: pulseLowHp 0.58s ease-in-out infinite;
+}
+
+.battle-screen .hp-num {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  padding: 0 14px;
+  color: #ffffff;
+  text-shadow: 0 1px 4px #000, 0 0 8px rgba(0, 0, 0, 0.9);
+}
+
+.battle-screen .hp-delta-pop {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4-Segment Slanted SP Gauge + Ready Badge */
+.battle-screen .sp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.battle-screen .hud-fighter.p2 .sp-row {
+  flex-direction: row-reverse;
+}
+
+.battle-screen .sp-track {
+  position: relative;
+  flex: 1;
+  max-width: 290px;
+  height: 15px;
+  border-radius: 0;
+  border: 1px solid rgba(155, 174, 200, 0.45);
+  background: linear-gradient(180deg, #0b1019 0%, #05080d 100%);
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.battle-screen .hud-fighter.p2 .sp-track {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%);
+  border-color: rgba(230, 75, 85, 0.48);
+}
+
+.battle-screen .hud-fighter.p1 .sp-fill-bar {
+  background: linear-gradient(90deg, #0058a8 0%, #00b8ff 82%, #7ef1ff 100%);
+}
+
+.battle-screen .hud-fighter.p2 .sp-fill-bar {
+  background: linear-gradient(270deg, #98111f 0%, #e6192e 72%, #ff7a33 100%);
+}
+
+.battle-screen .sp-fill-bar.tier1-ready {
+  background: linear-gradient(90deg, #0077cc 0%, #00d2ff 65%, #9bf8ff 100%);
+  box-shadow: 0 0 10px rgba(0, 184, 255, 0.72);
+}
+
+.battle-screen .hud-fighter.p2 .sp-fill-bar.tier1-ready {
+  background: linear-gradient(270deg, #c71225 0%, #ff4757 65%, #ff9966 100%);
+  box-shadow: 0 0 10px rgba(255, 71, 87, 0.72);
+}
+
+.battle-screen .sp-fill-bar.tier2-ready {
+  background: linear-gradient(90deg, #d97706 0%, #ffae00 55%, #fff28a 100%) !important;
+  box-shadow: 0 0 12px rgba(255, 174, 0, 0.85) !important;
+}
+
+.battle-screen .sp-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  background: rgba(6, 9, 15, 0.92);
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  transform: skewX(-18deg);
+  z-index: 2;
+}
+
+.battle-screen .hud-fighter.p2 .sp-tick {
+  transform: skewX(18deg);
+}
+
+.battle-screen .sp-num {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  padding: 0 9px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98), 0 0 2px rgba(0, 0, 0, 0.95);
+}
+
+.battle-screen .cd-pill {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 9px;
+  border-radius: 0;
+  background: rgba(9, 13, 21, 0.86);
+  border: 1px solid rgba(155, 168, 186, 0.38);
+  color: #aebcd0;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.battle-screen .cd-pill.ready {
+  border-color: rgba(255, 174, 0, 0.85);
+  color: #ffe380;
+  background: rgba(58, 36, 6, 0.86);
+  box-shadow: 0 0 8px rgba(255, 174, 0, 0.35);
+}
+
+.battle-screen .cd-pill.cooling {
+  border-color: rgba(230, 25, 46, 0.72);
+  color: #ff9fa8;
+  background: rgba(45, 10, 16, 0.86);
+}
+
+/* Center Hexagonal Split Blue/Red Timer + Diamond Round Orbs */
+.battle-screen .hud-center-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 0;
+}
+
+.battle-screen .round-orbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.battle-screen .round-orb {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  border: 1.5px solid rgba(168, 184, 206, 0.55);
+  background: rgba(8, 12, 20, 0.88);
+  box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.85);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.battle-screen #p1-orbs .round-orb {
+  border-color: rgba(0, 184, 255, 0.65);
+}
+
+.battle-screen #p1-orbs .round-orb.won {
+  background: radial-gradient(circle, #e5fbff 0%, #00d2ff 55%, #0066cc 100%);
+  border-color: #aef4ff;
+  box-shadow: 0 0 10px rgba(0, 210, 255, 0.95);
+  transform: rotate(45deg) scale(1.1);
+}
+
+.battle-screen #p2-orbs .round-orb {
+  border-color: rgba(230, 25, 46, 0.68);
+}
+
+.battle-screen #p2-orbs .round-orb.won {
+  background: radial-gradient(circle, #ffe8d6 0%, #ff3b4a 55%, #a10f20 100%);
+  border-color: #ffb3b3;
+  box-shadow: 0 0 10px rgba(255, 59, 74, 0.95);
+  transform: rotate(45deg) scale(1.1);
+}
+
+.battle-screen .hud-timer-shell {
+  position: relative;
+  width: 112px;
+  padding: 2.5px;
+  background: linear-gradient(90deg, #00c8ff 0%, #8fa3bd 48%, #ff3849 100%);
+  clip-path: polygon(18% 0, 82% 0, 100% 34%, 84% 100%, 16% 100%, 0 34%);
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.88));
+}
+
+.battle-screen .hud-timer-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px 6px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(180deg, #1b2434 0%, #0a0f18 58%, #151c29 100%);
+  clip-path: polygon(17% 0, 83% 0, 100% 34%, 84% 100%, 16% 100%, 0 34%);
+}
+
+.battle-screen .timer-round-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #cfe0f5;
+  line-height: 1.05;
+}
+
+.battle-screen .timer-digits {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 900;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.96;
+  margin-top: 1px;
+  background: linear-gradient(180deg, #ffffff 0%, #d4deec 55%, #7e8da3 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95));
+}
+
+.battle-screen .timer-digits.paused {
+  background: linear-gradient(180deg, #fff5b8 0%, #ffae00 72%, #c96a00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.battle-screen .timer-status-tag {
+  margin-top: 1px;
+  max-width: 72px;
+  font-family: var(--font-display);
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8ea5c4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.battle-screen .timer-status-tag.paused {
+  color: #ffd15c;
+}
+
+/* Skewed Brushed-Steel Utility Buttons (Audio / Pause / Online Ping) */
+.battle-screen .hud-utils {
+  position: absolute;
+  top: 84px;
+  right: 14px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.battle-screen .t8-hud-icon-btn {
+  position: relative;
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  background-image: var(--hud-btn-art);
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
+  transition: transform 0.1s ease, filter 0.14s ease;
+}
+
+.battle-screen .t8-hud-icon-btn:hover {
+  transform: scale(1.08);
+  filter: drop-shadow(0 0 8px rgba(0, 184, 255, 0.7)) brightness(1.14);
+}
+
+.battle-screen .t8-hud-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.battle-screen .t8-hud-icon-btn.is-muted::after {
+  content: '';
+  position: absolute;
+  width: 24px;
+  height: 2.5px;
+  background: #ff3b4a;
+  box-shadow: 0 0 6px rgba(255, 59, 74, 0.95);
+  transform: rotate(-32deg);
+  pointer-events: none;
+}
+
+/* Glowing Crimson Punish Window Banner */
+.battle-screen .punish-banner {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  min-width: 396px;
+  padding: 7px 36px;
+  text-align: center;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: var(--punish-banner-art, linear-gradient(90deg, rgba(160, 18, 28, 0.92), rgba(230, 25, 46, 0.95), rgba(160, 18, 28, 0.92)));
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 12px rgba(255, 90, 90, 0.8);
+  filter: drop-shadow(0 0 14px rgba(230, 25, 46, 0.65));
+}
+
+.battle-screen .opponent-math-pill {
+  top: 126px;
+  padding: 5px 18px;
+  border-radius: 0;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  background: rgba(10, 14, 22, 0.9);
+  border: 1.5px solid rgba(255, 174, 0, 0.78);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffe391;
+}
+
+.battle-screen .round-center-banner {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 76px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe066 55%, #ff8c00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 5px 0 rgba(25, 10, 4, 0.95)) drop-shadow(0 12px 26px rgba(0, 0, 0, 0.95));
+}
+
+/* ----- 2. SLEEK TEKKEN 8 BOTTOM TACTICAL BAR ----- */
+.battle-screen .ai-telemetry-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 8px;
+  z-index: 14;
+  display: grid;
+  grid-template-columns: 1fr 310px 1fr;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.battle-screen .ai-telemetry-side {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 38px;
+  padding: 0 22px 0 16px;
+  background: linear-gradient(90deg, rgba(6, 14, 26, 0.92) 0%, rgba(11, 20, 34, 0.82) 72%, rgba(9, 13, 21, 0.74) 100%);
+  border-top: 1.5px solid rgba(0, 184, 255, 0.72);
+  border-bottom: 1.5px solid rgba(0, 184, 255, 0.42);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  min-width: 0;
+}
+
+.battle-screen .ai-telemetry-side.p2 {
+  flex-direction: row-reverse;
+  align-items: center;
+  padding: 0 16px 0 22px;
+  background: linear-gradient(270deg, rgba(26, 8, 12, 0.92) 0%, rgba(36, 12, 18, 0.82) 72%, rgba(16, 10, 14, 0.74) 100%);
+  border-top: 1.5px solid rgba(230, 25, 46, 0.75);
+  border-bottom: 1.5px solid rgba(230, 25, 46, 0.45);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 14px 100%);
+  text-align: right;
+}
+
+.battle-screen .ai-tag {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: #66d9ff;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.battle-screen .ai-tag.p2-tag {
+  color: #ff7b88;
+}
+
+.battle-screen .ai-intent-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: right;
+}
+
+.battle-screen .ai-telemetry-side.p2 .ai-intent-wrap {
+  text-align: left;
+}
+
+.battle-screen .ai-intent-text {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #dce6f5;
+  line-height: 1.15;
+}
+
+.battle-screen .ai-plan-pill {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #93a7c2;
+  line-height: 1.15;
+}
+
+.battle-screen .ai-telemetry-center {
+  position: relative;
+  height: 44px;
+  margin: 0 -14px;
+  z-index: 2;
+  border: none;
+  padding: 0 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-image: var(--hud-center-art, linear-gradient(90deg, #0066aa, #1b2535, #aa1625));
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
+}
+
+.battle-screen .ai-mode-badge {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f4f8ff;
+  margin: 0;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+}
+
+.battle-screen .ai-mode-hint {
+  display: none;
+}
+
+/* ----- 3. TEKKEN 8 MATH EXECUTION GATE OVERLAY ----- */
+.battle-screen .math-overlay {
+  position: absolute;
+  top: 122px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 650px;
+  z-index: 26;
+  padding: 14px 20px 16px;
+  border-radius: 0;
+  clip-path: var(--t8-clip-panel);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 3px,
+      transparent 3px,
+      transparent 8px
+    ),
+    linear-gradient(180deg, rgba(16, 22, 33, 0.96) 0%, rgba(8, 12, 19, 0.98) 100%);
+  border: 2px solid #6b798c;
+  box-shadow:
+    inset 3px 0 18px rgba(0, 184, 255, 0.25),
+    inset -3px 0 18px rgba(230, 25, 46, 0.25),
+    inset 0 2px 0 rgba(215, 228, 246, 0.35),
+    0 18px 46px rgba(0, 0, 0, 0.9);
+}
+
+.battle-screen .math-overlay::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  background: linear-gradient(90deg, #00c8ff 0%, #00b8ff 46%, #e6192e 54%, #ff4757 100%);
+  pointer-events: none;
+}
+
+.battle-screen .math-overlay::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  height: 2.5px;
+  background: linear-gradient(90deg, #00b8ff 0%, #3b4b60 48%, #e6192e 100%);
+  pointer-events: none;
+}
+
+.battle-screen .math-overlay.action-light {
+  border-color: #36c4ff;
+  box-shadow:
+    inset 0 0 22px rgba(0, 184, 255, 0.2),
+    0 0 24px rgba(0, 184, 255, 0.24),
+    0 18px 48px rgba(0, 0, 0, 0.92);
+}
+
+.battle-screen .math-overlay.action-tier1 {
+  border-color: #00b8ff;
+  box-shadow:
+    inset 0 0 24px rgba(0, 184, 255, 0.25),
+    0 0 26px rgba(0, 184, 255, 0.34),
+    0 18px 48px rgba(0, 0, 0, 0.92);
+}
+
+.battle-screen .math-overlay.tier2 {
+  border-color: #ffae00;
+  box-shadow:
+    inset 0 0 26px rgba(255, 174, 0, 0.26),
+    0 0 32px rgba(255, 174, 0, 0.38),
+    0 18px 48px rgba(0, 0, 0, 0.94);
+}
+
+.battle-screen .math-tier-badge {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #ffcf5c;
+}
+
+.battle-screen .math-tier-badge.light {
+  color: #7ee8ff;
+}
+
+.battle-screen .math-tier-badge.tier1 {
+  color: #4fd5ff;
+}
+
+.battle-screen .math-tier-badge.counter {
+  color: #ffe066;
+}
+
+.battle-screen .math-action-sub {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  color: #aebcd0;
+  margin-bottom: 8px;
+}
+
+.battle-screen .btn-math-cancel {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 5px 14px;
+  border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(84, 22, 30, 0.92) 0%, rgba(44, 11, 16, 0.96) 100%);
+  border: 1px solid rgba(255, 92, 106, 0.65);
+  color: #ffdce0;
+}
+
+.battle-screen .btn-math-cancel:hover {
+  background: linear-gradient(180deg, rgba(135, 24, 38, 0.95) 0%, rgba(72, 14, 22, 0.98) 100%);
+}
+
+/* 3-Zone Crit Speed Timer Bar (Gold Crit >50% | Electric Cyan 25–50% | Blazing Red <25%) */
+.battle-screen .math-timer-track {
+  position: relative;
+  height: 17px;
+  border-radius: 0;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  background: linear-gradient(180deg, #070b12 0%, #101826 100%);
+  border: 1.5px solid #67778c;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.92);
+  margin-bottom: 10px;
+}
+
+.battle-screen .math-timer-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff7b00 0%, #ffae00 45%, #ffe666 85%, #fff7b8 100%);
+  box-shadow: 0 0 14px rgba(255, 180, 0, 0.85), inset 0 2px 2px rgba(255, 255, 255, 0.45);
+  transition: width 0.05s linear;
+}
+
+.battle-screen .math-timer-fill.normal-zone {
+  background: linear-gradient(90deg, #0058b8 0%, #00b8ff 60%, #7ef1ff 100%);
+  box-shadow: 0 0 14px rgba(0, 184, 255, 0.85), inset 0 2px 2px rgba(220, 250, 255, 0.45);
+}
+
+.battle-screen .math-timer-fill.danger-zone {
+  background: linear-gradient(90deg, #960c1a 0%, #e6192e 55%, #ff6363 100%);
+  box-shadow: 0 0 14px rgba(230, 25, 46, 0.9), inset 0 2px 2px rgba(255, 210, 210, 0.4);
+}
+
+.battle-screen .math-crit-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 4px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #fff9d6 0%, #ffae00 50%, #fff9d6 100%);
+  box-shadow: 0 0 10px #ffcf40, 0 0 4px #ffffff;
+  z-index: 3;
+}
+
+.battle-screen .math-timer-labels {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b7c6dc;
+}
+
+/* Recessed Equation Box */
+.battle-screen .math-equation-box {
+  position: relative;
+  text-align: center;
+  padding: 11px 18px;
+  margin-bottom: 12px;
+  border-radius: 0;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  background: linear-gradient(180deg, #090e17 0%, #0d1522 100%);
+  border: 1.5px solid #596980;
+  box-shadow:
+    inset 14px 0 24px rgba(0, 184, 255, 0.14),
+    inset -14px 0 24px rgba(230, 25, 46, 0.14),
+    inset 0 2px 10px rgba(0, 0, 0, 0.92);
+  font-family: var(--font-math);
+  font-variant-numeric: tabular-nums;
+  font-size: 35px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 184, 255, 0.22);
+}
+
+/* 4-State Choice Sprites (A / B / C / D) */
+.battle-screen .math-choices-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+.battle-screen .math-choice-btn {
+  position: relative;
+  height: 58px;
+  padding: 0 22px 0 14px;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: var(--choice-bg-default);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #f4f8ff;
+  cursor: pointer;
+  transition: transform 0.09s ease, filter 0.12s ease, opacity 0.12s ease;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+}
+
+.battle-screen .math-choice-btn:hover:not(:disabled),
+.battle-screen .math-choice-btn:focus-visible:not(:disabled) {
+  background-image: var(--choice-bg-hover);
+  transform: translateY(-1px) scale(1.015);
+  filter: drop-shadow(0 0 12px rgba(0, 184, 255, 0.55));
+  outline: none;
+}
+
+.battle-screen .math-choice-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.battle-screen .math-choice-btn.res-fast,
+.battle-screen .math-choice-btn.res-correct {
+  background-image: var(--choice-bg-correct) !important;
+  box-shadow: none;
+  filter: drop-shadow(0 0 16px rgba(255, 196, 40, 0.8));
+}
+
+.battle-screen .math-choice-btn.res-wrong {
+  background-image: var(--choice-bg-wrong) !important;
+  box-shadow: none;
+  filter: drop-shadow(0 0 16px rgba(230, 25, 46, 0.85));
+}
+
+.battle-screen .math-choice-btn.res-dimmed {
+  opacity: 0.42;
+}
+
+.battle-screen .choice-key-badge {
+  width: 38px;
+  height: 38px;
+  margin-left: 2px;
+  border-radius: 0;
+  background: none;
+  color: #f0f6ff;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  font-style: italic;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.battle-screen .choice-value {
+  font-family: var(--font-math);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.battle-screen .choice-shortcut-tag {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: #8fa3bd;
+  padding-right: 4px;
+}
+
+/* ----- 4. TEKKEN 8 PAUSE OVERLAY (60 FPS No-Blur Modal) ----- */
+.t8p-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  background: rgba(5, 8, 13, 0.72);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.t8p-backdrop.visible {
+  display: flex;
+  animation: t8FadeIn 0.16s ease-out;
+}
+
+@keyframes t8FadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.t8p-panel {
+  position: relative;
+  width: 440px;
+  min-height: 500px;
+  padding: 24px 36px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-image: var(--pause-panel-art);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 20px 50px rgba(0, 0, 0, 0.92));
+  animation: t8PanelPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes t8PanelPop {
+  from { opacity: 0; transform: scale(0.94) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.t8p-title {
+  margin: 0 0 26px;
+  padding-top: 2px;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 0%, #c8d5e8 60%, #7d8da4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.95));
+}
+
+.t8p-online-note {
+  margin: -14px 0 12px;
+  padding: 4px 12px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: #8ee5ff;
+  background: rgba(0, 120, 185, 0.22);
+  border: 1px solid rgba(0, 184, 255, 0.45);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.t8p-controls {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin-bottom: 22px;
+  padding: 0 6px;
+}
+
+.t8p-row {
+  display: grid;
+  grid-template-columns: 112px 1fr 38px;
+  align-items: center;
+  gap: 10px;
+}
+
+.t8p-row.lang-row {
+  grid-template-columns: 112px 1fr;
+}
+
+.t8p-label {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e4edf8;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.t8p-val {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #7ee3ff;
+  text-align: right;
+}
+
+/* Custom Glowing Electric-Cyan Range Slider */
+.t8p-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      90deg,
+      #0068c8 0%,
+      #00c8ff var(--pct, 65%),
+      #101723 var(--pct, 65%),
+      #101723 100%
+    );
+  border: 1px solid rgba(140, 165, 195, 0.48);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 184, 255, 0.25);
+  cursor: pointer;
+  outline: none;
+}
+
+.t8p-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 26px;
+  background: linear-gradient(180deg, #f3f8ff 0%, #8ea1b8 50%, #435061 100%);
+  border: 1.5px solid #96ebff;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  box-shadow: 0 0 10px rgba(0, 184, 255, 0.7);
+  cursor: pointer;
+}
+
+.t8p-slider::-moz-range-thumb {
+  width: 18px;
+  height: 26px;
+  background: linear-gradient(180deg, #f3f8ff 0%, #8ea1b8 50%, #435061 100%);
+  border: 1.5px solid #96ebff;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  cursor: pointer;
+}
+
+/* Skewed Split Language Switch (VI | EN) */
+.t8p-lang-toggle {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: #0b111c;
+  border: 1.5px solid #63748a;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.t8p-lang-opt {
+  min-width: 58px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #8fa0b5;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.t8p-lang-opt.active {
+  background: linear-gradient(180deg, #00c4ff 0%, #0074cc 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 12px rgba(0, 184, 255, 0.65);
+}
+
+/* 4 Stacked Action Buttons (Min height 46px for touch comfort) */
+.t8p-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 0 6px;
+}
+
+.t8p-btn {
+  width: 100%;
+  height: 48px;
+  border: none;
+  background-color: transparent;
+  background-image: var(--btn-art);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.t8p-btn:hover {
+  transform: scale(1.03);
+  filter: brightness(1.16);
+}
+
+.t8p-btn:active {
+  transform: scale(0.98);
+}
+
+.t8p-btn.confirm-armed {
+  filter: brightness(1.3) drop-shadow(0 0 14px rgba(255, 50, 60, 0.95));
+  animation: t8PulseWarn 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes t8PulseWarn {
+  from { transform: scale(1); }
+  to { transform: scale(1.035); }
+}
+
+/* In-Battle Moveset Modal (No heavy blur over canvas) */
+.t8p-moves-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 48;
+  background: rgba(5, 8, 13, 0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.t8p-moves-backdrop.visible {
+  display: flex;
+}
+
+.t8p-moves-backdrop .t8-info-modal {
+  width: min(960px, 92%);
+  max-height: 640px;
+  padding: 18px 22px 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  clip-path: var(--t8-clip-panel);
+  background: linear-gradient(180deg, rgba(14, 20, 31, 0.97) 0%, rgba(8, 12, 19, 0.98) 100%);
+  border: 2px solid #6b7a8f;
+  box-shadow:
+    inset 4px 0 22px rgba(0, 184, 255, 0.2),
+    inset -4px 0 22px rgba(230, 25, 46, 0.2),
+    0 20px 56px rgba(0, 0, 0, 0.92);
+}
+
+/* ----- 5. TEKKEN 8 POST-MATCH RESULTS SCREEN (2-Column 16:9) ----- */
+.t8r-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  display: none;
+  overflow: hidden;
+  background: rgba(6, 9, 15, 0.72);
+}
+
+.t8r-backdrop.visible {
+  display: flex;
+  animation: t8FadeIn 0.24s ease-out;
+}
+
+/* Outcome-specific Radial Spotlight & Vignette */
+.t8r-backdrop.outcome-victory {
+  background:
+    radial-gradient(ellipse at 26% 52%, rgba(0, 184, 255, 0.34) 0%, rgba(255, 174, 0, 0.16) 36%, rgba(6, 9, 15, 0.78) 76%),
+    rgba(6, 9, 15, 0.66);
+}
+
+.t8r-backdrop.outcome-defeat {
+  background:
+    radial-gradient(ellipse at 26% 52%, rgba(230, 25, 46, 0.34) 0%, rgba(74, 10, 18, 0.32) 40%, rgba(6, 8, 12, 0.84) 78%),
+    rgba(8, 5, 7, 0.7);
+}
+
+.t8r-backdrop.outcome-draw {
+  background:
+    radial-gradient(ellipse at 18% 52%, rgba(0, 184, 255, 0.28) 0%, transparent 52%),
+    radial-gradient(ellipse at 82% 52%, rgba(230, 25, 46, 0.28) 0%, transparent 52%),
+    rgba(6, 9, 15, 0.74);
+}
+
+/* Lightweight GPU Rising Gold Embers on Victory */
+.t8r-embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.t8r-ember {
+  position: absolute;
+  bottom: -14px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8c4 0%, #ffae00 60%, rgba(255, 120, 0, 0) 100%);
+  opacity: 0;
+  animation: t8EmberFloat linear infinite;
+}
+
+@keyframes t8EmberFloat {
+  0% { transform: translateY(0) translateX(0) scale(0.7); opacity: 0; }
+  18% { opacity: 0.85; }
+  80% { opacity: 0.65; }
+  100% { transform: translateY(-660px) translateX(28px) scale(1.1); opacity: 0; }
+}
+
+.t8r-layout {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 42% 58%;
+  align-items: center;
+  padding: 24px 40px 26px 26px;
+  gap: 16px;
+}
+
+/* Left Column: Featured Full-Body Fighter Showcase */
+.t8r-hero-col {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.t8r-hero-sprite {
+  max-height: 600px;
+  max-width: 100%;
+  object-fit: contain;
+  transform-origin: center bottom;
+  filter: drop-shadow(0 0 26px rgba(0, 184, 255, 0.36)) drop-shadow(0 16px 32px rgba(0, 0, 0, 0.92));
+  animation: t8HeroSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.t8r-backdrop.outcome-defeat .t8r-hero-sprite {
+  filter: drop-shadow(0 0 26px rgba(230, 25, 46, 0.42)) drop-shadow(0 16px 32px rgba(0, 0, 0, 0.92));
+}
+
+.t8r-hero-sprite.is-quadruped {
+  max-height: 410px;
+  margin-bottom: 56px;
+}
+
+.t8r-draw-pair {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  padding-bottom: 24px;
+}
+
+.t8r-draw-pair img {
+  max-height: 420px;
+  max-width: 49%;
+  object-fit: contain;
+  animation: t8HeroSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.t8r-draw-pair img.is-right {
+  transform: scaleX(-1);
+}
+
+@keyframes t8HeroSlideIn {
+  from { opacity: 0; transform: translateX(-24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Right Column: Banner + Score Strip + Stats/Rank Card + 3 Actions */
+.t8r-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 685px;
+  justify-self: center;
+}
+
+.t8r-banner {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  background-image: var(--banner-art);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.85));
+}
+
+.t8r-banner-title {
+  margin: 0;
+  padding: 8px 12px 2px;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  line-height: 1.18;
+  color: #ffffff;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.95);
+}
+
+.t8r-backdrop.outcome-victory .t8r-banner-title {
+  background: linear-gradient(180deg, #ffffff 0%, #fff0a8 52%, #ffae00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.95));
+}
+
+.t8r-backdrop.outcome-defeat .t8r-banner-title {
+  background: linear-gradient(180deg, #ffffff 0%, #ffb3b8 54%, #e6192e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.95));
+}
+
+.t8r-score-strip {
+  width: 94%;
+  align-self: center;
+  margin-top: -6px;
+  padding: 7px 22px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(16, 22, 34, 0.96) 0%, rgba(9, 13, 21, 0.98) 100%);
+  border: 1.5px solid #596980;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #eef5ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.72);
+}
+
+/* Middle Carbon-Steel Stats & Hexagonal Rank Card */
+.t8r-stats-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 182px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  clip-path: var(--t8-clip-panel);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 3px,
+      transparent 3px,
+      transparent 8px
+    ),
+    linear-gradient(180deg, rgba(16, 22, 34, 0.95) 0%, rgba(8, 12, 19, 0.97) 100%);
+  border: 2px solid #6b7a8f;
+  box-shadow:
+    inset 4px 0 22px rgba(0, 184, 255, 0.2),
+    inset -4px 0 22px rgba(255, 174, 0, 0.18),
+    0 14px 36px rgba(0, 0, 0, 0.85);
+}
+
+.t8r-stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.t8r-stat-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(155, 172, 196, 0.18);
+}
+
+.t8r-stat-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.t8r-stat-label {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a8b9cf;
+}
+
+.t8r-stat-val {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.t8r-stat-val.is-gold {
+  color: #ffd35c;
+}
+
+.t8r-stat-val.is-cyan {
+  color: #66e0ff;
+}
+
+/* Hexagonal Rank Seal (Stamps in at 220ms) */
+.t8r-rank-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.t8r-rank-caption {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #9ab0cb;
+}
+
+.t8r-rank-hex {
+  position: relative;
+  width: 138px;
+  height: 138px;
+  background-image: var(--rank-hex-art);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(1.6);
+  transition: transform 0.26s cubic-bezier(0.2, 1.35, 0.35, 1), opacity 0.18s ease-out;
+}
+
+.t8r-rank-hex.stamped {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.t8r-rank-letter {
+  font-family: var(--font-display);
+  font-size: 74px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.9;
+  padding-right: 4px;
+  color: var(--rank-color, #ffae00);
+  text-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.95),
+    0 0 22px var(--rank-color, #ffae00);
+}
+
+.t8r-rank-sub {
+  margin-top: 1px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #dce8f8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* Bottom Row of 3 Skewed Action Buttons */
+.t8r-actions {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 0.92fr;
+  gap: 10px;
+}
+
+.t8r-btn {
+  height: 56px;
+  padding: 0 18px;
+  border: none;
+  background-color: transparent;
+  background-image: var(--btn-art);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.t8r-btn:hover:not(:disabled) {
+  transform: scale(1.035);
+  filter: brightness(1.16);
+}
+
+.t8r-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.t8r-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.t8r-btn-sub {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  color: #ffe391;
+}

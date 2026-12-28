@@ -506,6 +506,8 @@ export class GameRoom {
       correctMathCount: f.correctMathCount,
       fastCritCount: f.fastCritCount,
       wrongMathCount: f.wrongMathCount,
+      totalMathResponseSec: Math.round(f.totalMathResponseSec * 100) / 100,
+      answeredMathCount: f.answeredMathCount,
     };
   }
 

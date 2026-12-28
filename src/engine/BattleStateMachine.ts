@@ -158,6 +158,8 @@ export class BattleStateMachine {
       correctMathCount: 0,
       fastCritCount: 0,
       wrongMathCount: 0,
+      totalMathResponseSec: 0,
+      answeredMathCount: 0,
       totalDamageDealt: 0,
       roundsWon: 0,
       afterimages: [],
@@ -547,7 +549,12 @@ export class BattleStateMachine {
     const oppName = opponent.config.name;
 
     // Counter Math (5s) resolution
+    let skipActivatorTiming = false;
     if (s.isCounterMath) {
+      if (s.outcome && s.outcome !== 'CANCELLED') {
+        opponent.totalMathResponseSec += Math.min(s.timeLimitSec, Math.max(0, s.elapsedSec));
+        opponent.answeredMathCount += 1;
+      }
       if (s.outcome === 'FAST_CORRECT' || s.outcome === 'NORMAL_CORRECT') {
         opponent.correctMathCount += 1;
         opponent.consecutiveWrongCount = 0;
@@ -570,6 +577,7 @@ export class BattleStateMachine {
       } else {
         s.isCounterMath = false;
         s.outcome = s.counterAttackerDefeated ? 'NORMAL_CORRECT' : 'FAST_CORRECT';
+        skipActivatorTiming = true;
       }
     }
 
@@ -578,6 +586,8 @@ export class BattleStateMachine {
       s.counterContestPending &&
       (s.outcome === 'FAST_CORRECT' || s.outcome === 'NORMAL_CORRECT')
     ) {
+      activator.totalMathResponseSec += Math.min(s.timeLimitSec, Math.max(0, s.elapsedSec));
+      activator.answeredMathCount += 1;
       s.counterContestPending = false;
       s.isCounterMath = true;
       s.counterAttackerDefeated = s.outcome === 'NORMAL_CORRECT';
@@ -599,6 +609,10 @@ export class BattleStateMachine {
     }
 
     const finalOutcome = s.outcome!;
+    if (!skipActivatorTiming && finalOutcome !== 'CANCELLED') {
+      activator.totalMathResponseSec += Math.min(s.timeLimitSec, Math.max(0, s.elapsedSec));
+      activator.answeredMathCount += 1;
+    }
 
     switch (finalOutcome) {
       case 'FAST_CORRECT':
@@ -845,6 +859,8 @@ export class BattleStateMachine {
       const isFast = Math.random() < critChance;
       attacker.consecutiveWrongCount = 0;
       attacker.correctMathCount += 1;
+      attacker.answeredMathCount += 1;
+      attacker.totalMathResponseSec += isFast ? 1.5 + Math.random() * 1.1 : 3.2 + Math.random() * 1.8;
       if (isFast) attacker.fastCritCount += 1;
 
       this.executeApprovedLightAttack(attacker, defender, isFast);
@@ -864,6 +880,8 @@ export class BattleStateMachine {
     } else {
       attacker.consecutiveWrongCount += 1;
       attacker.wrongMathCount += 1;
+      attacker.answeredMathCount += 1;
+      attacker.totalMathResponseSec += 2.6 + Math.random() * 2.0;
       attacker.animState = 'HIT_STAGGER';
       attacker.animTime = 0;
       attacker.staggerTimer = PUNISH_STAGGER_DURATION;

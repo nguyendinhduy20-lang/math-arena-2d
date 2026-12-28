@@ -127,6 +127,30 @@ def main():
         ("char_select/frame_cursor_p2.png", "frame_cursor_p2", 262, 92),
         ("char_select/frame_cursor_locked.png", "frame_cursor_locked", 262, 92),
         ("char_select/frame_cursor_overlap.png", "frame_cursor_overlap", 262, 92),
+        # Battle HUD (Tekken 8)
+        ("battle_hud/hud_punish_banner.png", "hud_punish_banner", 140, 92),
+        ("battle_hud/hud_center_badge.png", "hud_center_badge", 116, 92),
+        ("battle_hud/hud_btn_audio.png", "hud_btn_audio", 92, 92),
+        ("battle_hud/hud_btn_pause.png", "hud_btn_pause", 92, 92),
+        # Math Execution Gate 4-State Choice Frames
+        ("math_gate/math_choice_default.png", "math_choice_default", 134, 92),
+        ("math_gate/math_choice_hover.png", "math_choice_hover", 134, 92),
+        ("math_gate/math_choice_correct.png", "math_choice_correct", 134, 92),
+        ("math_gate/math_choice_wrong.png", "math_choice_wrong", 134, 92),
+        # Pause Overlay
+        ("pause/pause_panel.png", "pause_panel", 560, 88),
+        ("pause/pause_btn_blue.png", "pause_btn_blue", 110, 92),
+        ("pause/pause_btn_steel.png", "pause_btn_steel", 110, 92),
+        ("pause/pause_btn_gold.png", "pause_btn_gold", 110, 92),
+        ("pause/pause_btn_red.png", "pause_btn_red", 110, 92),
+        # Post-Match Results
+        ("results/results_banner_victory.png", "results_banner_victory", 194, 92),
+        ("results/results_banner_defeat.png", "results_banner_defeat", 194, 92),
+        ("results/results_banner_draw.png", "results_banner_draw", 194, 92),
+        ("results/results_rank_hex.png", "results_rank_hex", 222, 92),
+        ("results/results_btn_rematch.png", "results_btn_rematch", 132, 92),
+        ("results/results_btn_change.png", "results_btn_change", 132, 92),
+        ("results/results_btn_menu.png", "results_btn_menu", 132, 92),
     ]
     ui_root = PUBLIC_ASSETS / "ui"
     for rel_path, key, max_h, qual in ui_specs_all:
