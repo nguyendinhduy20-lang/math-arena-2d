@@ -158,15 +158,23 @@ def main():
         if p.exists():
             ui_assets[key] = encode_webp_data_url(p, max_h=max_h, quality=qual)
 
+    vfx_assets: dict[str, str] = {}
+    vfx_dir = PUBLIC_ASSETS / "vfx"
+    if vfx_dir.exists():
+        for v_path in sorted(vfx_dir.glob("*.png")):
+            key = f"/assets/vfx/{v_path.name}"
+            vfx_assets[key] = encode_webp_data_url(v_path, max_h=400, quality=88)
+
     print("[BUNDLED] Generating size-capped asset chunks:")
     p_mods = write_chunks("portraits", "PORTRAITS", portraits)
     s_mods = write_chunks("sprites", "SPRITES", sprites)
     w_mods = write_chunks("weapons", "WEAPONS", weapons)
+    v_mods = write_chunks("vfx", "VFX_PACK", vfx_assets)
     a_mods = write_chunks("arenas", "ARENAS", arenas)
     u_mods = write_chunks("ui", "UI_PACK", ui_assets)
 
     imports: list[str] = []
-    for mod_name, export_name in p_mods + s_mods + w_mods + a_mods + u_mods:
+    for mod_name, export_name in p_mods + s_mods + w_mods + v_mods + a_mods + u_mods:
         imports.append(f"import {{ {export_name} }} from './assets/{mod_name}';")
 
     def spread_expr(mods: list[tuple[str, str]]) -> str:
@@ -180,6 +188,7 @@ def main():
         + f"export const PORTRAIT_ASSETS: Record<string, string> = {{ {spread_expr(p_mods)} }};\n"
         + f"export const SPRITE_ASSETS: Record<string, string> = {{ {spread_expr(s_mods)} }};\n"
         + f"export const WEAPON_ASSETS: Record<string, string> = {{ {spread_expr(w_mods)} }};\n"
+        + f"export const VFX_ASSETS: Record<string, string> = {{ {spread_expr(v_mods)} }};\n"
         + f"export const ARENA_ASSETS: Record<string, string> = {{ {spread_expr(a_mods)} }};\n"
         + f"export const UI_ASSETS: Record<string, string> = {{ {spread_expr(u_mods)} }};\n"
     )
@@ -187,8 +196,8 @@ def main():
 
     print(
         f"[BUNDLED] Done: portraits={len(portraits)}, sprites={len(sprites)}, "
-        f"weapons={len(weapons)}, arenas={len(arenas)}, ui={len(ui_assets)} "
-        f"-> {len(p_mods)+len(s_mods)+len(w_mods)+len(a_mods)+len(u_mods)} chunk modules"
+        f"weapons={len(weapons)}, vfx={len(vfx_assets)}, arenas={len(arenas)}, ui={len(ui_assets)} "
+        f"-> {len(p_mods)+len(s_mods)+len(w_mods)+len(v_mods)+len(a_mods)+len(u_mods)} chunk modules"
     )
 
 

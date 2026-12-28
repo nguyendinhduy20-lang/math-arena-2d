@@ -1645,7 +1645,9 @@ export class AppController {
       CANVAS_H,
       (wx) => this.worldToScreenX(wx),
       groundY,
-      bm.globalTime
+      bm.globalTime,
+      [bm.fighters[0].config.character_id, bm.fighters[1].config.character_id],
+      (vfxPath) => this.skeletalRenderer.getVfxImage(vfxPath)
     );
 
     ctx.restore();
@@ -3215,7 +3217,9 @@ export class AppController {
       CANVAS_H,
       (wx) => this.worldToScreenX(wx),
       groundY,
-      mirror.globalTime
+      mirror.globalTime,
+      [mirror.fighters[0].config.character_id, mirror.fighters[1].config.character_id],
+      (vfxPath) => this.skeletalRenderer.getVfxImage(vfxPath)
     );
 
     ctx.restore();

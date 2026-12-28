@@ -1,6 +1,9 @@
 import {
+  CHARACTER_SKILL_VFX,
   getCharacterPortraitUrl,
   getCharacterSpriteUrl,
+  getCharVfxPaths,
+  getVfxSpriteUrl,
   getWeaponSpriteUrl,
 } from '../data/roster';
 import type {
@@ -57,6 +60,7 @@ export class SkeletalRenderer {
   private spriteImages = new Map<string, HTMLImageElement>();
   private portraitImages = new Map<string, HTMLImageElement>();
   private weaponImages = new Map<string, HTMLImageElement>();
+  private vfxImages = new Map<string, HTMLImageElement>();
   private pendingLoads = new Map<string, Promise<void>>();
   private fxCanvas: HTMLCanvasElement | null = null;
   private fxCtx: CanvasRenderingContext2D | null = null;
@@ -164,11 +168,27 @@ export class SkeletalRenderer {
       }
     }
 
+    for (const vfxPath of getCharVfxPaths(char.character_id)) {
+      jobs.push(
+        this.loadImageIntoMap(
+          `vfx:${vfxPath}`,
+          vfxPath,
+          getVfxSpriteUrl(vfxPath),
+          this.vfxImages
+        )
+      );
+    }
+
     return Promise.all(jobs).then(() => {});
   }
 
   public getPortrait(charId: string): HTMLImageElement | undefined {
     const img = this.portraitImages.get(charId);
+    return isImageReady(img) ? img : undefined;
+  }
+
+  public getVfxImage(vfxPath: string): HTMLImageElement | undefined {
+    const img = this.vfxImages.get(vfxPath);
     return isImageReady(img) ? img : undefined;
   }
 
@@ -794,6 +814,7 @@ export class SkeletalRenderer {
     charH: number
   ): { x: number; y: number } {
     const f = fighter.facing;
+    const isDynamicStance = Boolean(CHARACTER_SKILL_VFX[fighter.config.character_id]);
     switch (slot) {
       case 'handR':
         if (fighter.config.isMounted) {
@@ -803,18 +824,18 @@ export class SkeletalRenderer {
           };
         }
         return {
-          x: drawX + f * (charW * 0.27 + pose.weaponThrust * 0.85),
-          y: drawY - charH * 0.46 + Math.sin(pose.weaponSwingAngle) * 18,
+          x: drawX + f * (charW * (isDynamicStance ? 0.24 : 0.27) + pose.weaponThrust * 0.85),
+          y: drawY - charH * (isDynamicStance ? 0.57 : 0.46) + Math.sin(pose.weaponSwingAngle) * 18,
         };
       case 'handL':
         return {
-          x: drawX - f * (charW * 0.24 - pose.weaponThrust * 0.35),
-          y: drawY - charH * 0.45,
+          x: drawX - f * (charW * (isDynamicStance ? 0.19 : 0.24) - pose.weaponThrust * 0.35),
+          y: drawY - charH * (isDynamicStance ? 0.56 : 0.45),
         };
       case 'mouth':
         return {
-          x: drawX + f * (charW * 0.08),
-          y: drawY - charH * 0.81,
+          x: drawX + f * (charW * (isDynamicStance ? 0.06 : 0.08)),
+          y: drawY - charH * (isDynamicStance ? 0.86 : 0.81),
         };
       case 'back':
         return {
@@ -995,10 +1016,11 @@ export class SkeletalRenderer {
           this.pushTrail(fighter.playerIndex, orbX + f * 26, orbY, orbX - f * 14, orbY);
         }
       } else if (anchor.auraEffect === 'psychic') {
-        ctx.globalCompositeOperation = 'lighter';
         const orbX = ax + f * (56 + pose.weaponThrust * 1.2);
         const orbY = ay - 16 + Math.sin(t * 5.2) * 8;
         const orbR = activeCombat ? 26 : 18;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         const orbGrad = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, orbR * 1.65);
         orbGrad.addColorStop(0, '#2a0845');
         orbGrad.addColorStop(0.42, '#a84dff');
@@ -1014,6 +1036,23 @@ export class SkeletalRenderer {
         ctx.beginPath();
         ctx.ellipse(orbX, orbY, orbR * 1.35, orbR * 0.52, t * 2.4, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+
+        // Telekinetic floating Mewtwo Psychic Spoon sprite!
+        const rawSpoon = anchor.spritePath ? this.weaponImages.get(anchor.spritePath) : undefined;
+        if (isImageReady(rawSpoon)) {
+          const spoonH = activeCombat ? 104 : 84;
+          const spoonW = Math.max(16, spoonH * (rawSpoon.naturalWidth / rawSpoon.naturalHeight));
+          ctx.save();
+          ctx.translate(orbX + f * 6, orbY - 4);
+          ctx.scale(f, 1);
+          ctx.rotate(activeCombat ? 0.42 + pose.weaponSwingAngle * 0.45 : -0.28 + Math.sin(t * 3.8) * 0.14);
+          ctx.shadowColor = '#d580ff';
+          ctx.shadowBlur = activeCombat ? 18 : 10;
+          ctx.drawImage(rawSpoon, -spoonW * 0.5, -spoonH * 0.55, spoonW, spoonH);
+          ctx.restore();
+        }
+
         if (pose.trailActive) {
           this.pushTrail(fighter.playerIndex, orbX + f * 28, orbY, orbX - f * 14, orbY);
         }
@@ -1062,7 +1101,7 @@ export class SkeletalRenderer {
         ? -pose.weaponSwingAngle * 0.72 + 0.35
         : pose.weaponSwingAngle;
 
-    const len = anchor.length * (activeCombat ? 1.12 : 0.86);
+    const len = anchor.length * (activeCombat ? 1.12 : 0.9);
     const rawWeaponImg = anchor.spritePath ? this.weaponImages.get(anchor.spritePath) : undefined;
     const weaponImg = isImageReady(rawWeaponImg) ? rawWeaponImg : undefined;
     const gripRatio = anchor.gripRatio ?? 0.2;
@@ -1072,22 +1111,19 @@ export class SkeletalRenderer {
     ctx.scale(f, 1);
     ctx.rotate(angle);
 
-    const isPolearmPaintedInSheet =
-      style === 'halberd' ||
-      style === 'guandao' ||
-      style === 'dragon_spear' ||
-      style === 'serpent_spear' ||
-      style === 'dark_fan';
-
-    if (
-      weaponImg &&
-      (activeCombat || (!isPolearmPaintedInSheet && (anchor.slot === 'mouth' || anchor.slot === 'handR')))
-    ) {
-      // Draw the REAL extracted high-resolution 2D weapon PNG!
+    if (weaponImg) {
+      // Draw the REAL extracted high-resolution 2D weapon PNG during IDLE, WALK, and COMBAT!
       // Elongated weapons are normalized tip-UP (rotated +90° to align tip along +X);
-      // compact upright props (boulder, fruit basket) stay upright for natural hand presentation!
+      // radial weapons (Fuma Shuriken) spin around center; compact upright props stay upright.
       const isCompactUprightProp = style === 'boulder_earth' || style === 'fruit_basket';
-      const drawLen = len * (activeCombat ? 1.18 : 0.98);
+      const isRadialSpinWeapon = Boolean(anchor.spritePath?.includes('fuma_shuriken'));
+      const isHeroicPolearm =
+        style === 'halberd' ||
+        style === 'guandao' ||
+        style === 'dragon_spear' ||
+        style === 'serpent_spear' ||
+        style === 'mochi_trident';
+      const drawLen = len * (isHeroicPolearm ? (activeCombat ? 1.3 : 1.16) : activeCombat ? 1.16 : 1.0);
       const drawWidth = Math.max(14, drawLen * (weaponImg.naturalWidth / weaponImg.naturalHeight));
       const pivotFromTip = drawLen * (1 - gripRatio);
 
@@ -1096,9 +1132,12 @@ export class SkeletalRenderer {
         ctx.shadowColor = anchor.colorAccent;
         ctx.shadowBlur = 14;
       } else {
-        ctx.globalAlpha = 0.94;
+        ctx.globalAlpha = 0.98;
       }
-      if (isCompactUprightProp) {
+      if (isRadialSpinWeapon) {
+        ctx.rotate(activeCombat ? t * 14 : t * 1.4);
+        ctx.drawImage(weaponImg, -drawLen * 0.5, -drawLen * 0.5, drawLen, drawLen);
+      } else if (isCompactUprightProp) {
         ctx.drawImage(weaponImg, -drawWidth * 0.35, -drawLen * 0.58, drawWidth, drawLen);
       } else {
         ctx.rotate(Math.PI * 0.5);
@@ -1110,8 +1149,17 @@ export class SkeletalRenderer {
       this.drawWeaponGeometry(ctx, style, anchor, len, activeCombat, t);
     }
 
-    // Energy infusion glow along blade (Haki / Chidori / Chakra / Fire / Three Kingdoms / Wind)
-    if (activeCombat || anchor.auraEffect === 'chidori' || anchor.auraEffect === 'gates') {
+    // Energy infusion glow along blade (skip thick linear bar over fans/shurikens & IDLE weapon sprites so artwork stays crystal-clear!)
+    const isFanOrRadialSprite = Boolean(
+      weaponImg &&
+        (anchor.spritePath?.includes('fan') ||
+          anchor.spritePath?.includes('dark_feathered_staff') ||
+          anchor.spritePath?.includes('fuma_shuriken'))
+    );
+    const shouldInfuse = weaponImg
+      ? activeCombat && !isFanOrRadialSprite
+      : activeCombat || anchor.auraEffect === 'chidori' || anchor.auraEffect === 'gates';
+    if (shouldInfuse) {
       this.drawWeaponInfusion(ctx, anchor, len * (1 - gripRatio * 0.7), t, activeCombat);
     }
 

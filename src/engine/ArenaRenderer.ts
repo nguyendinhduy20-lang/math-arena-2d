@@ -5,6 +5,7 @@ import type {
   CutInBanner,
   FloatingText,
 } from './types';
+import { getSkillVfxSpec } from '../data/roster';
 import { withAlpha } from './SkeletalRenderer';
 
 interface AmbientParticle {
@@ -1058,14 +1059,63 @@ export class ArenaRenderer {
     height: number,
     worldToScreenX: (wx: number) => number,
     groundY: number,
-    globalTime: number
+    globalTime: number,
+    fighterCharIds?: [string, string],
+    vfxGetter?: (vfxPath: string) => HTMLImageElement | undefined
   ): void {
-    // 1. Active Projectiles / Energy Waves (with custom themed Batch 5 Vietnamese VFX!)
+    // 1. Active Projectiles / Energy Waves (BIG UPDATE HD VFX Sprites + Batch 5 Vietnamese VFX + Fallback)
     for (const pr of projectiles) {
       const sx = worldToScreenX(pr.x);
       const sy = groundY - pr.y;
       const r = pr.radius * (pr.isCrit ? 1.25 : 1.0);
       const dir = pr.vx >= 0 ? 1 : -1;
+
+      const ownerCharId = fighterCharIds?.[pr.ownerIndex];
+      const vfxSpec = ownerCharId ? getSkillVfxSpec(ownerCharId, pr.tier) : undefined;
+      const vfxImg = vfxSpec && vfxGetter ? vfxGetter(vfxSpec.path) : undefined;
+
+      if (vfxSpec && vfxImg && vfxImg.complete && vfxImg.naturalWidth > 0 && vfxImg.naturalHeight > 0) {
+        const tierMul = pr.tier === 'tier2' ? 1.38 : 1.04;
+        const critMul = pr.isCrit ? 1.16 : 1.0;
+        const specScale = vfxSpec.scale ?? 1.0;
+        const pulse = 1 + Math.sin(globalTime * 16 + pr.id) * 0.045;
+        const targetSize = r * 2.55 * tierMul * critMul * specScale * pulse;
+        const aspect = vfxImg.naturalWidth / vfxImg.naturalHeight;
+        const drawW = aspect >= 1 ? targetSize : targetSize * aspect;
+        const drawH = aspect >= 1 ? targetSize / aspect : targetSize;
+        const drawY = vfxSpec.groundAligned ? groundY - drawH * 0.44 : sy;
+
+        ctx.save();
+        // Subtle luminous energy bloom behind the HD VFX sprite (preserves crisp sprite detail!)
+        ctx.globalCompositeOperation = 'lighter';
+        const auraR = Math.max(drawW, drawH) * 0.56;
+        const bgGrad = ctx.createRadialGradient(sx, drawY, auraR * 0.08, sx, drawY, auraR);
+        bgGrad.addColorStop(0, withAlpha(pr.isCrit ? '#ffe47a' : pr.color, 0.3));
+        bgGrad.addColorStop(0.55, withAlpha(pr.accentColor, 0.16));
+        bgGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = bgGrad;
+        ctx.beginPath();
+        ctx.arc(sx, drawY, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(sx, drawY);
+        ctx.scale(dir, 1);
+        if (vfxSpec.spin) {
+          ctx.rotate(globalTime * (pr.tier === 'tier2' ? 8.5 : 6.5));
+        }
+        if (vfxSpec.additive) {
+          ctx.globalCompositeOperation = 'lighter';
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.shadowColor = pr.isCrit ? '#ffcf48' : pr.color;
+        ctx.shadowBlur = pr.tier === 'tier2' ? 24 : 14;
+        ctx.drawImage(vfxImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+        continue;
+      }
 
       if (pr.style === 'boulder_earth') {
         // Sơn Tinh: Spinning Jagged Mountain Boulder (T1) / Tectonic Meteor Slab (T2 Dời Non Lấp Bể)

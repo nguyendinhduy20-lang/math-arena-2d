@@ -140,4 +140,51 @@ describe('Roster Integrity (38 existing + 5 Vietnamese legends = 43 fighters)', 
     expect(ARENA_MAP['modern_office_stage'].bgmTrack).toBe('office_deadline');
     expect(ARENA_MAP['mekong_mangrove_boat_stage'].bgmTrack).toBe('mekong_mangrove');
   });
+
+  it('bundles all BIG UPDATE weapon sprites and 26 signature skill VFX sprites as offline WebP data URLs', async () => {
+    const {
+      CHARACTER_SKILL_VFX,
+      getCharVfxPaths,
+      getSkillVfxSpec,
+      getVfxSpriteUrl,
+      getWeaponSpriteUrl,
+    } = await import('./roster');
+
+    // Every character anchor with spritePath resolves to a bundled WebP Data URL
+    let weaponSpriteCount = 0;
+    for (const c of ROSTER) {
+      for (const a of c.anchors) {
+        if (a.spritePath) {
+          weaponSpriteCount++;
+          expect(
+            getWeaponSpriteUrl(a.spritePath).startsWith('data:image/webp;base64,'),
+            `Missing bundled weapon for ${c.character_id}: ${a.spritePath}`
+          ).toBe(true);
+        }
+      }
+    }
+    expect(weaponSpriteCount).toBeGreaterThanOrEqual(22);
+
+    // All 25 BIG UPDATE fighters map to 26 distinct bundled HD VFX WebP assets
+    const updatedIds = Object.keys(CHARACTER_SKILL_VFX);
+    expect(updatedIds).toHaveLength(25);
+    const uniqueVfxPaths = new Set<string>();
+    for (const id of updatedIds) {
+      expect(ROSTER_MAP[id], `Unknown VFX character_id: ${id}`).toBeDefined();
+      for (const vp of getCharVfxPaths(id)) {
+        uniqueVfxPaths.add(vp);
+        expect(
+          getVfxSpriteUrl(vp).startsWith('data:image/webp;base64,'),
+          `Missing bundled VFX for ${id}: ${vp}`
+        ).toBe(true);
+      }
+    }
+    expect(uniqueVfxPaths.size).toBe(26);
+
+    // User-confirmed Zoro T1 vs T2, Luffy, and Rock Lee VFX assignments
+    expect(getSkillVfxSpec('OP_ZORO', 'tier1')?.path).toBe('/assets/vfx/vfx_zoro_haki_slash.png');
+    expect(getSkillVfxSpec('OP_ZORO', 'tier2')?.path).toBe('/assets/vfx/vfx_zoro_asura.png');
+    expect(getSkillVfxSpec('OP_LUFFY', 'tier1')?.path).toBe('/assets/vfx/vfx_luffy_red_hawk.png');
+    expect(getSkillVfxSpec('NR_ROCKLEE', 'tier1')?.path).toBe('/assets/vfx/vfx_rocklee_gates.png');
+  });
 });

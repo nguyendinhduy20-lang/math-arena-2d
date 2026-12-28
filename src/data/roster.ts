@@ -1,5 +1,5 @@
 import type { CharacterConfig } from '../engine/types';
-import { PORTRAIT_ASSETS, SPRITE_ASSETS, WEAPON_ASSETS } from './bundledAssets';
+import { PORTRAIT_ASSETS, SPRITE_ASSETS, VFX_ASSETS, WEAPON_ASSETS } from './bundledAssets';
 
 /**
  * Full Roster: 20 Core Characters (Char_01 – Char_20) matching Master Prompt exact IDs,
@@ -22,8 +22,8 @@ export const ROSTER: CharacterConfig[] = [
     weaponStyle: 'katana_3',
     anchors: [
       { slot: 'handR', weaponName: 'Enma', length: 112, colorPrimary: '#241838', colorAccent: '#c048ff', auraEffect: 'haki' },
-      { slot: 'handL', weaponName: 'Sandai Kitetsu', length: 112, colorPrimary: '#8c1d28', colorAccent: '#ff4b5c', auraEffect: 'haki', spritePath: '/assets/weapons/sandai_kitetsu.png', gripRatio: 0.16 },
-      { slot: 'mouth', weaponName: 'Wado Ichimonji', length: 108, colorPrimary: '#f2f6fa', colorAccent: '#5ef59b', auraEffect: 'haki', spritePath: '/assets/weapons/wado_ichimonji.png', gripRatio: 0.16 },
+      { slot: 'handL', weaponName: 'Sandai Kitetsu', length: 112, colorPrimary: '#8c1d28', colorAccent: '#ff4b5c', auraEffect: 'haki', spritePath: '/assets/weapons/sandai_kitetsu.png', gripRatio: 0.21 },
+      { slot: 'mouth', weaponName: 'Wado Ichimonji', length: 108, colorPrimary: '#f2f6fa', colorAccent: '#5ef59b', auraEffect: 'haki', spritePath: '/assets/weapons/wado_ichimonji.png', gripRatio: 0.21 },
     ],
     primaryColor: '#2d8f5b',
     auraColor: '#48f596',
@@ -99,8 +99,8 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Kiếm Kusanagi, Bao kiếm & Fuma Shuriken (Chidori VFX) — 2 anchors',
     weaponStyle: 'kusanagi_chidori',
     anchors: [
-      { slot: 'handR', weaponName: 'Thảo Thế Kiếm Kusanagi', length: 96, colorPrimary: '#242736', colorAccent: '#48c6ff', auraEffect: 'chidori' },
-      { slot: 'handL', weaponName: 'Chidori & Fuma Shuriken', length: 64, colorPrimary: '#5cdbff', colorAccent: '#a970ff', auraEffect: 'chidori' },
+      { slot: 'handR', weaponName: 'Thảo Thế Kiếm Kusanagi', length: 112, colorPrimary: '#242736', colorAccent: '#48c6ff', auraEffect: 'chidori', spritePath: '/assets/weapons/sasuke_kusanagi.png', gripRatio: 0.21 },
+      { slot: 'handL', weaponName: 'Chidori & Fuma Shuriken', length: 62, colorPrimary: '#5cdbff', colorAccent: '#a970ff', auraEffect: 'chidori', spritePath: '/assets/weapons/fuma_shuriken.png', gripRatio: 0.5 },
     ],
     primaryColor: '#4e58a8',
     auraColor: '#4cc9ff',
@@ -175,7 +175,7 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Thanh Long Yển Nguyệt Đao — 1 anchor',
     weaponStyle: 'guandao',
     anchors: [
-      { slot: 'handR', weaponName: 'Thanh Long Yển Nguyệt Đao', length: 134, colorPrimary: '#1f5e3b', colorAccent: '#38f28e', auraEffect: 'three_kingdoms' },
+      { slot: 'handR', weaponName: 'Thanh Long Yển Nguyệt Đao', length: 158, colorPrimary: '#1f5e3b', colorAccent: '#38f28e', auraEffect: 'three_kingdoms', spritePath: '/assets/weapons/quanvu_guandao.png', gripRatio: 0.44 },
     ],
     primaryColor: '#1e7845',
     auraColor: '#36e885',
@@ -272,10 +272,10 @@ export const ROSTER: CharacterConfig[] = [
     universe: 'THREE_KINGDOMS',
     isCoreRoster: true,
     anchorCount: 1,
-    weaponDescription: 'Hắc Vũ Trượng (Dark Feathered Staff) + Ám khí VFX — 1 anchor',
+    weaponDescription: 'Hắc Vũ Phiến (Dark Feathered Fan) + Ám khí VFX — 1 anchor',
     weaponStyle: 'dark_fan',
     anchors: [
-      { slot: 'handR', weaponName: 'Hắc Vũ Trượng', length: 148, colorPrimary: '#2a2238', colorAccent: '#c44dff', auraEffect: 'shadow', spritePath: '/assets/weapons/dark_feathered_staff.png', gripRatio: 0.42 },
+      { slot: 'handR', weaponName: 'Hắc Vũ Phiến', length: 112, colorPrimary: '#2a2238', colorAccent: '#c44dff', auraEffect: 'shadow', spritePath: '/assets/weapons/dark_feathered_staff.png', gripRatio: 0.22 },
     ],
     primaryColor: '#4c346b',
     auraColor: '#b35cff',
@@ -297,10 +297,10 @@ export const ROSTER: CharacterConfig[] = [
     universe: 'THREE_KINGDOMS',
     isCoreRoster: true,
     anchorCount: 1,
-    weaponDescription: 'Quạt lông vũ + Bát Quái VFX — 1 anchor',
+    weaponDescription: 'Bạch Vũ Phiến + Bát Quái VFX — 1 anchor',
     weaponStyle: 'feather_fan',
     anchors: [
-      { slot: 'handR', weaponName: 'Bạch Vũ Phiến & Bát Quái', length: 72, colorPrimary: '#f2f5f0', colorAccent: '#3cf2c4', auraEffect: 'three_kingdoms' },
+      { slot: 'handR', weaponName: 'Bạch Vũ Phiến & Bát Quái', length: 108, colorPrimary: '#f2f5f0', colorAccent: '#3cf2c4', auraEffect: 'three_kingdoms', spritePath: '/assets/weapons/zhugeliang_fan.png', gripRatio: 0.22 },
     ],
     primaryColor: '#1f7a6c',
     auraColor: '#47f5d2',
@@ -325,7 +325,7 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Trường đao Kikoku & ROOM VFX — 2 anchors',
     weaponStyle: 'kikoku_room',
     anchors: [
-      { slot: 'handR', weaponName: 'Trường Đao Kikoku', length: 138, colorPrimary: '#1f232e', colorAccent: '#3be3ff', auraEffect: 'room', spritePath: '/assets/weapons/kikoku.png', gripRatio: 0.16 },
+      { slot: 'handR', weaponName: 'Trường Đao Kikoku', length: 138, colorPrimary: '#1f232e', colorAccent: '#3be3ff', auraEffect: 'room', spritePath: '/assets/weapons/kikoku.png', gripRatio: 0.21 },
       { slot: 'orbit', weaponName: 'Vòng Không Gian ROOM', length: 84, colorPrimary: '#25b8ff', colorAccent: '#8ff2ff', auraEffect: 'room' },
     ],
     primaryColor: '#2d7ea8',
@@ -530,7 +530,7 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Đinh Ba Mogura & Haki Mochi — 1 anchor',
     weaponStyle: 'mochi_trident',
     anchors: [
-      { slot: 'handR', weaponName: 'Đinh Ba Mogura', length: 130, colorPrimary: '#47283c', colorAccent: '#ff427b', auraEffect: 'haki' },
+      { slot: 'handR', weaponName: 'Đinh Ba Mogura', length: 156, colorPrimary: '#47283c', colorAccent: '#ff427b', auraEffect: 'haki', spritePath: '/assets/weapons/katakuri_mogura.png', gripRatio: 0.44 },
     ],
     primaryColor: '#a62655',
     auraColor: '#ff4785',
@@ -552,11 +552,11 @@ export const ROSTER: CharacterConfig[] = [
     universe: 'BONUS',
     isCoreRoster: false,
     anchorCount: 2,
-    weaponDescription: 'Song Lụa Bế Nguyệt & Hoa Anh Đào VFX — 2 anchors',
+    weaponDescription: 'Song Phiến Bế Nguyệt & Hoa Anh Đào VFX — 2 anchors',
     weaponStyle: 'silk_ribbons',
     anchors: [
-      { slot: 'handR', weaponName: 'Tiên Lụa Bế Nguyệt (Phải)', length: 105, colorPrimary: '#f78fb3', colorAccent: '#ffe0f0', auraEffect: 'petals' },
-      { slot: 'handL', weaponName: 'Tiên Lụa Bế Nguyệt (Trái)', length: 105, colorPrimary: '#e6558a', colorAccent: '#ffd470', auraEffect: 'petals' },
+      { slot: 'handR', weaponName: 'Song Phiến Bế Nguyệt (Phải)', length: 82, colorPrimary: '#f78fb3', colorAccent: '#ffe0f0', auraEffect: 'petals', spritePath: '/assets/weapons/dieuthuyen_fan.png', gripRatio: 0.16 },
+      { slot: 'handL', weaponName: 'Song Phiến Bế Nguyệt (Trái)', length: 82, colorPrimary: '#e6558a', colorAccent: '#ffd470', auraEffect: 'petals', spritePath: '/assets/weapons/dieuthuyen_fan.png', gripRatio: 0.16 },
     ],
     primaryColor: '#d9487d',
     auraColor: '#ff85b3',
@@ -581,7 +581,7 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Ionian Wind Blade (Phong Kiếm) & Lốc Xoáy VFX — 1 anchor',
     weaponStyle: 'wind_katana',
     anchors: [
-      { slot: 'handR', weaponName: 'Ionian Wind Blade', length: 122, colorPrimary: '#365878', colorAccent: '#78e6ff', auraEffect: 'wind', spritePath: '/assets/weapons/ionian_wind_blade.png', gripRatio: 0.17 },
+      { slot: 'handR', weaponName: 'Ionian Wind Blade', length: 122, colorPrimary: '#365878', colorAccent: '#78e6ff', auraEffect: 'wind', spritePath: '/assets/weapons/ionian_wind_blade.png', gripRatio: 0.21 },
     ],
     primaryColor: '#2c689c',
     auraColor: '#75ebff',
@@ -606,8 +606,8 @@ export const ROSTER: CharacterConfig[] = [
     weaponDescription: 'Song Ảnh Đao & Phi Tiêu Bóng Tối — 2 anchors',
     weaponStyle: 'shadow_blades',
     anchors: [
-      { slot: 'handR', weaponName: 'Ảnh Đao (Phải)', length: 80, colorPrimary: '#24252e', colorAccent: '#ff2b45', auraEffect: 'shadow' },
-      { slot: 'handL', weaponName: 'Ảnh Đao (Trái)', length: 80, colorPrimary: '#24252e', colorAccent: '#ff2b45', auraEffect: 'shadow' },
+      { slot: 'handR', weaponName: 'Ảnh Đao (Phải)', length: 84, colorPrimary: '#24252e', colorAccent: '#ff2b45', auraEffect: 'shadow', spritePath: '/assets/weapons/zed_shadow_blade.png', gripRatio: 0.28 },
+      { slot: 'handL', weaponName: 'Ảnh Đao (Trái)', length: 84, colorPrimary: '#24252e', colorAccent: '#ff2b45', auraEffect: 'shadow', spritePath: '/assets/weapons/zed_shadow_blade.png', gripRatio: 0.28 },
     ],
     primaryColor: '#7d1e2c',
     auraColor: '#ff2b4a',
@@ -781,10 +781,10 @@ export const ROSTER: CharacterConfig[] = [
     universe: 'BONUS',
     isCoreRoster: false,
     anchorCount: 1,
-    weaponDescription: 'Cầu Bóng Đêm & Niệm Lực Tâm Linh — 1 orbit anchor',
+    weaponDescription: 'Thìa Tâm Linh & Cầu Niệm Lực — 1 orbit anchor',
     weaponStyle: 'psychic_orb',
     anchors: [
-      { slot: 'orbit', weaponName: 'Cầu Bóng Đêm & Niệm Lực', length: 96, colorPrimary: '#7b3fa0', colorAccent: '#d580ff', auraEffect: 'psychic' },
+      { slot: 'orbit', weaponName: 'Thìa Tâm Linh & Niệm Lực', length: 96, colorPrimary: '#7b3fa0', colorAccent: '#d580ff', auraEffect: 'psychic', spritePath: '/assets/weapons/mewtwo_spoon.png', gripRatio: 0.22 },
     ],
     primaryColor: '#6b3b87',
     auraColor: '#c966ff',
@@ -1177,6 +1177,131 @@ export function getCharacterPortraitUrl(char: CharacterConfig): string {
 
 export function getWeaponSpriteUrl(spritePath: string): string {
   return WEAPON_ASSETS[spritePath] || spritePath;
+}
+
+export interface SkillVfxSpec {
+  path: string;
+  spin?: boolean;
+  groundAligned?: boolean;
+  additive?: boolean;
+  scale?: number;
+}
+
+export interface CharacterVfxEntry {
+  t1: SkillVfxSpec;
+  t2?: SkillVfxSpec;
+}
+
+/**
+ * BIG UPDATE (v1.6.0) Dedicated HD Skill VFX Sprite Mapping (25 Fighters / 26 VFX):
+ * - Zoro uses Crimson-Purple Haki Slash for Skill 1 (Onigiri) and Triple Asura Cross Slash for Ulti 2
+ * - Luffy uses Blazing Red Hawk / King Kong Gun Shockwave Blast
+ * - Rock Lee uses Emerald Eight Gates Chakra Burst
+ * - Remaining 22 updated fighters map 1:1 to their signature HD VFX sprites.
+ */
+export const CHARACTER_SKILL_VFX: Record<string, CharacterVfxEntry> = {
+  // One Piece (4)
+  OP_ZORO: {
+    t1: { path: '/assets/vfx/vfx_zoro_haki_slash.png', scale: 1.05 },
+    t2: { path: '/assets/vfx/vfx_zoro_asura.png', scale: 1.18 },
+  },
+  OP_LUFFY: {
+    t1: { path: '/assets/vfx/vfx_luffy_red_hawk.png', scale: 1.15 },
+  },
+  OP_LAW: {
+    t1: { path: '/assets/vfx/vfx_law_room.png', spin: true, scale: 1.12 },
+  },
+  OP_KATAKURI: {
+    t1: { path: '/assets/vfx/vfx_katakuri_drill.png', scale: 1.18 },
+  },
+  // Naruto (4)
+  NR_GAARA: {
+    t1: { path: '/assets/vfx/vfx_gaara_sandwave.png', groundAligned: true, scale: 1.24 },
+  },
+  NR_NARUTO: {
+    t1: { path: '/assets/vfx/vfx_naruto_rasenshuriken.png', spin: true, scale: 1.15 },
+  },
+  NR_SASUKE: {
+    t1: { path: '/assets/vfx/vfx_sasuke_chidori.png', scale: 1.12 },
+  },
+  NR_ROCKLEE: {
+    t1: { path: '/assets/vfx/vfx_rocklee_gates.png', scale: 1.12 },
+  },
+  // Tam Quoc (8)
+  TQ_LUBO: {
+    t1: { path: '/assets/vfx/vfx_lubo_dragon.png', scale: 1.2 },
+  },
+  TQ_QUANVU: {
+    t1: { path: '/assets/vfx/vfx_quanvu_dragon.png', scale: 1.18 },
+  },
+  TQ_TRIEUVAN: {
+    t1: { path: '/assets/vfx/vfx_trieuvan_dragon.png', scale: 1.22 },
+  },
+  TQ_TRUONGPHI: {
+    t1: { path: '/assets/vfx/vfx_truongphi_viper.png', scale: 1.22 },
+  },
+  TQ_CHUDU: {
+    t1: { path: '/assets/vfx/vfx_chudu_phoenix.png', scale: 1.16 },
+  },
+  TQ_TUMAAY: {
+    t1: { path: '/assets/vfx/vfx_tumaay_bagua.png', spin: true, scale: 1.14 },
+  },
+  TQ_GIACATLUONG: {
+    t1: { path: '/assets/vfx/vfx_giacatluong_bagua.png', spin: true, scale: 1.16 },
+  },
+  TQ_DIEUTHUYEN: {
+    t1: { path: '/assets/vfx/vfx_dieuthuyen_lotus.png', spin: true, scale: 1.12 },
+  },
+  // League of Legends (4)
+  LOL_YASUO: {
+    t1: { path: '/assets/vfx/vfx_yasuo_tornado.png', groundAligned: true, scale: 1.22 },
+  },
+  LOL_ZED: {
+    t1: { path: '/assets/vfx/vfx_zed_shadow.png', scale: 1.14 },
+  },
+  LOL_AHRI: {
+    t1: { path: '/assets/vfx/vfx_ahri_orb.png', spin: true, scale: 1.12 },
+  },
+  LOL_LEESIN: {
+    t1: { path: '/assets/vfx/vfx_leesin_dragon.png', scale: 1.16 },
+  },
+  // Pokemon (3)
+  PKM_PIKACHU: {
+    t1: { path: '/assets/vfx/vfx_pikachu_thunder.png', additive: false, scale: 1.08 },
+  },
+  PKM_MEWTWO: {
+    t1: { path: '/assets/vfx/vfx_mewtwo_psychic.png', scale: 1.16 },
+  },
+  PKM_SNORLAX: {
+    t1: { path: '/assets/vfx/vfx_snorlax_slam.png', groundAligned: true, scale: 1.25 },
+  },
+  // Dragon Ball (2)
+  DBZ_GOKU_UI: {
+    t1: { path: '/assets/vfx/vfx_goku_kamehameha.png', scale: 1.32 },
+  },
+  DBZ_FAT_BUU: {
+    t1: { path: '/assets/vfx/vfx_buu_majin.png', scale: 1.16 },
+  },
+};
+
+export function getSkillVfxSpec(charId: string, tier: 'tier1' | 'tier2'): SkillVfxSpec | undefined {
+  const entry = CHARACTER_SKILL_VFX[charId];
+  if (!entry) return undefined;
+  return tier === 'tier2' && entry.t2 ? entry.t2 : entry.t1;
+}
+
+export function getCharVfxPaths(charId: string): string[] {
+  const entry = CHARACTER_SKILL_VFX[charId];
+  if (!entry) return [];
+  const paths = [entry.t1.path];
+  if (entry.t2 && entry.t2.path !== entry.t1.path) {
+    paths.push(entry.t2.path);
+  }
+  return paths;
+}
+
+export function getVfxSpriteUrl(vfxPath: string): string {
+  return VFX_ASSETS[vfxPath] || vfxPath;
 }
 
 export const UNIVERSE_LABELS: Record<string, string> = {
